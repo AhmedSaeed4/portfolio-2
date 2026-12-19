@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/PageLink";
 import { preload } from "react-dom";
 import { usePathname } from "next/navigation";
 import { allWork, workCategories } from "@/data/projects";

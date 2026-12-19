@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef } from "react";
-import Link from "next/link";
+import Link from "@/components/PageLink";
 import { featuredProjects, workCategories, workMenuCopy } from "@/data/projects";
 import ProjectArtwork from "@/components/ProjectArtwork";
 import styles from "./WorkMenu.module.css";

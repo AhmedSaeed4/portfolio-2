@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
    (mouse/trackpad); never on phones or tablets. */
 export default function Cursor() {
   const dotRef = useRef<HTMLDivElement>(null);
+  const ringRef = useRef<HTMLDivElement>(null);
   const [enabled, setEnabled] = useState(false);
   const [visible, setVisible] = useState(false);
   const [grow, setGrow] = useState(false);
@@ -40,6 +41,22 @@ export default function Cursor() {
     let dy = 0;
     let started = false;
     let raf = 0;
+    let lastScroll = -Infinity;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const onScroll = () => {
+      const now = performance.now();
+      const resting = now - lastScroll > 750;
+      lastScroll = now;
+      if (!resting || !started || reducedMotion.matches) return;
+      ringRef.current?.animate(
+        [
+          { transform: "scale(.55)", opacity: 0 },
+          { transform: "scale(.85)", opacity: .32, offset: .25 },
+          { transform: "scale(1.3)", opacity: 0 },
+        ],
+        { duration: 640, easing: "cubic-bezier(.22,.61,.36,1)" },
+      );
+    };
 
     const onMouseMove = (e: MouseEvent) => {
       tx = e.clientX;
@@ -79,6 +96,7 @@ export default function Cursor() {
     raf = requestAnimationFrame(loop);
 
     window.addEventListener("mousemove", onMouseMove);
+    window.addEventListener("scroll", onScroll, { passive: true });
     document.addEventListener("mouseleave", onDocLeave);
     document.addEventListener("mouseenter", onDocEnter);
     document.addEventListener("mouseover", onOver);
@@ -87,6 +105,7 @@ export default function Cursor() {
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("mousemove", onMouseMove);
+      window.removeEventListener("scroll", onScroll);
       document.removeEventListener("mouseleave", onDocLeave);
       document.removeEventListener("mouseenter", onDocEnter);
       document.removeEventListener("mouseover", onOver);
@@ -102,6 +121,11 @@ export default function Cursor() {
       className="pointer-events-none fixed top-0 left-0 z-[999] mix-blend-difference"
       aria-hidden="true"
     >
+      <div
+        ref={ringRef}
+        hidden={!visible}
+        className="absolute -top-4 -left-4 h-8 w-8 rounded-full border border-white opacity-0"
+      />
       <div
         className={`-ml-[5px] -mt-[5px] h-2.5 w-2.5 rounded-full bg-white transition-[scale,opacity] duration-[280ms] ease-[cubic-bezier(0.22,0.61,0.36,1)] ${
           visible ? "opacity-100" : "opacity-0"

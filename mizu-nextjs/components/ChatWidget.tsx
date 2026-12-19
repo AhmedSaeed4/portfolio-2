@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import Link from "next/link";
+import Link from "@/components/PageLink";
 import { createPortal } from "react-dom";
 import { DotsIcon } from "@/components/icons";
 import { THUMB_SRC } from "@/components/ProjectThumb";

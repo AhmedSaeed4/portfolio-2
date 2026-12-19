@@ -1,8 +1,8 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/PageLink";
 import { Manrope } from "next/font/google";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMenus } from "@/components/MenuLayer";
 import { MizuMark } from "@/components/icons";
 import styles from "./Hero.module.css";
@@ -14,8 +14,65 @@ const wordmarkFont = Manrope({
   preload: true,
 });
 
-/* Preserve the existing entrance for supporting hero copy. */
+/* Preserve the existing entrance for hidden/supporting hero copy. */
 const riseIn = "rise animate-[riseIn_0.9s_cubic-bezier(0.22,0.61,0.36,1)_both]";
+
+type StatementSegment = { text: string; accent: boolean };
+
+function measureStatementLines(paragraph: HTMLElement): StatementSegment[][] | null {
+  const tokens: Array<{ text: string; accent: boolean; top: number; height: number }> = [];
+  const range = document.createRange();
+
+  const collectNode = (node: Text, accent: boolean) => {
+    const content = node.textContent ?? "";
+    const pattern = /\S+/g;
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(content)) !== null) {
+      range.setStart(node, match.index);
+      range.setEnd(node, match.index + match[0].length);
+      const rect = range.getBoundingClientRect();
+      if (rect.height > 0) {
+        tokens.push({ text: match[0], accent, top: rect.top, height: rect.height });
+      }
+    }
+  };
+
+  for (const child of Array.from(paragraph.childNodes)) {
+    if (child.nodeType === Node.TEXT_NODE) {
+      collectNode(child as Text, false);
+    } else if (child.nodeType === Node.ELEMENT_NODE) {
+      const accent = child.nodeName === "SPAN";
+      for (const grandChild of Array.from(child.childNodes)) {
+        if (grandChild.nodeType === Node.TEXT_NODE) {
+          collectNode(grandChild as Text, accent);
+        }
+      }
+    }
+  }
+
+  if (tokens.length === 0) return null;
+
+  const lines: StatementSegment[][] = [];
+  let currentTop = tokens[0].top;
+  let currentLine: StatementSegment[] = [];
+
+  for (const token of tokens) {
+    const threshold = Math.max(4, token.height * 0.35);
+    if (Math.abs(token.top - currentTop) > threshold) {
+      lines.push(currentLine);
+      currentLine = [];
+      currentTop = token.top;
+    }
+    const last = currentLine[currentLine.length - 1];
+    if (last && last.accent === token.accent) {
+      last.text = `${last.text} ${token.text}`;
+    } else {
+      currentLine.push({ text: token.text, accent: token.accent });
+    }
+  }
+  if (currentLine.length > 0) lines.push(currentLine);
+  return lines;
+}
 
 /* hero copy — pulled out of the JSX so the layout below stays about layout */
 const tagline = ["Design that", "holds. Code", "that runs."];
@@ -106,17 +163,42 @@ export default function Hero({ compact = false }: { compact?: boolean }) {
   const menus = useMenus();
   const [scrolled, setScrolled] = useState(false);
   const wordmark = useRef<HTMLHeadingElement>(null);
+  const statementRef = useRef<HTMLParagraphElement>(null);
   const [wordmarkReady, setWordmarkReady] = useState(false);
+  const [statementLines, setStatementLines] = useState<StatementSegment[][] | null>(null);
 
   useLayoutEffect(() => {
     if (compact || !wordmark.current) return;
     let active = true;
-    const family = getComputedStyle(wordmark.current).fontFamily.split(",")[0];
-    const reveal = () => { if (active) setWordmarkReady(true); };
-    // Start the existing entrance only after its actual glyphs are available.
-    // A fallback font has different advances at this size and shifts MIZU sideways.
-    document.fonts.load(`300 1em ${family}`).then(reveal, reveal);
-    return () => { active = false; };
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const wordmarkFamily = getComputedStyle(wordmark.current).fontFamily.split(",")[0];
+    const statementFamily = statementRef.current
+      ? getComputedStyle(statementRef.current).fontFamily.split(",")[0]
+      : null;
+
+    const reveal = () => {
+      if (!active) return;
+      if (!reduced && statementRef.current) {
+        setStatementLines(measureStatementLines(statementRef.current));
+      }
+      setWordmarkReady(true);
+    };
+
+    // Start the entrance only after the hero fonts' actual glyphs are ready so
+    // neither MIZU's width nor the measured statement line breaks shift.
+    const loads = [document.fonts.load(`300 1em ${wordmarkFamily}`)];
+    if (statementFamily) loads.push(document.fonts.load(`400 1em ${statementFamily}`));
+    Promise.all(loads).then(reveal, reveal);
+
+    const mountWidth = window.innerWidth;
+    const onResize = () => {
+      if (window.innerWidth !== mountWidth) setStatementLines(null);
+    };
+    window.addEventListener("resize", onResize, { passive: true });
+    return () => {
+      active = false;
+      window.removeEventListener("resize", onResize);
+    };
   }, [compact]);
 
   // One CSS state controls every moving part, including the dropdown.
@@ -164,7 +246,7 @@ export default function Hero({ compact = false }: { compact?: boolean }) {
     <section className="relative px-[clamp(18px,2.4vw,40px)] pb-[clamp(22px,2.2vw,38px)]">
       {/* Reserve the expanded height so scrolling never shifts the hero. */}
       <div className="masthead-space" aria-hidden="true" />
-      <header className="masthead" data-menu-open={menus.navOpen}>
+      <header className={`masthead ${compact ? "" : styles.mastheadIntro}`} data-menu-open={menus.navOpen}>
       {/* ── masthead strip ───────────────────────────────────────── */}
       <nav aria-label="Primary" className="masthead-row flex items-center justify-between gap-x-[clamp(16px,2vw,32px)]">
         {/* mark + wordmark */}
@@ -181,9 +263,14 @@ export default function Hero({ compact = false }: { compact?: boolean }) {
           }}
           className="masthead-logo no-underline inline-flex min-h-[44px] items-center gap-[0.42em] text-[clamp(17px,1.5vw,23px)] text-brand-ink select-none max-[1024px]:relative max-[1024px]:z-[530]"
         >
-          <span className="inline-flex items-center gap-[0.42em] leading-none">
-            <MizuMark className="h-[0.68em] w-auto shrink-0 -translate-y-[0.04em]" />
-            <span className="font-normal tracking-[-0.025em]">Mizu</span>
+          <span className={styles.slotClip}>
+            <span
+              className={`${styles.slotSlide} inline-flex items-center gap-[0.42em] leading-none`}
+              style={{ "--intro-delay": "80ms" } as CSSProperties}
+            >
+              <MizuMark className="h-[0.68em] w-auto shrink-0 -translate-y-[0.04em]" />
+              <span className="font-normal tracking-[-0.025em]">Mizu</span>
+            </span>
           </span>
         </Link>
 
@@ -192,22 +279,40 @@ export default function Hero({ compact = false }: { compact?: boolean }) {
         <div className="hidden min-[1025px]:flex flex-1 items-center justify-between gap-x-[clamp(24px,3.4vw,64px)] pl-[clamp(24px,4vw,88px)]">
           {/* stacked three-line tagline */}
           <p className="text-[clamp(12px,0.95vw,15px)] font-normal leading-[1.18] tracking-[-0.005em] text-ink max-w-[10ch]">
-            {tagline.map((line) => (
-              <span key={line} className="block">
-                {line}
+            {tagline.map((line, index) => (
+              <span key={line} className={styles.slotClipBlock}>
+                <span
+                  className={`${styles.slotSlide} block`}
+                  style={{ "--intro-delay": `${130 + index * 60}ms` } as CSSProperties}
+                >
+                  {line}
+                </span>
               </span>
             ))}
           </p>
 
           <div className="masthead-columns">
             <Link href="/about" aria-label="About me" className="masthead-column masthead-control">
-              <span className={`masthead-heading ${colHeading}`} aria-hidden={scrolled}>About me</span>
+              <span className={`masthead-heading ${colHeading}`} aria-hidden={scrolled}>
+                <span className={styles.slotClip}>
+                  <span className={`${styles.slotSlide} inline-block`} style={{ "--intro-delay": "210ms" } as CSSProperties}>
+                    About me
+                  </span>
+                </span>
+              </span>
               {aboutLinks.map((label) => (
                 <span key={label} className={`masthead-link ${plusLink}`}>
-                  <span aria-hidden="true" className="text-[1.15em] leading-none">
-                    +
+                  <span className={styles.slotClip}>
+                    <span
+                      className={`${styles.slotSlide} inline-flex items-center gap-1.5`}
+                      style={{ "--intro-delay": "265ms" } as CSSProperties}
+                    >
+                      <span aria-hidden="true" className="text-[1.15em] leading-none">
+                        +
+                      </span>
+                      {label}
+                    </span>
                   </span>
-                  {label}
                 </span>
               ))}
             </Link>
@@ -215,7 +320,7 @@ export default function Hero({ compact = false }: { compact?: boolean }) {
             {/* hairline divider — the only vertical rule in the strip */}
             <span
               aria-hidden="true"
-              className="masthead-divider w-px shrink-0 bg-ink/20"
+              className={`masthead-divider w-px shrink-0 bg-ink/20 ${compact ? "" : styles.dividerDraw}`}
             />
 
               <button
@@ -239,12 +344,25 @@ export default function Hero({ compact = false }: { compact?: boolean }) {
                   if (e.pointerType === "mouse") menus.scheduleWorkClose();
                 }}
               >
-              <span className={`masthead-heading ${colHeading}`} aria-hidden={scrolled}>My expertise</span>
-              <span className={`masthead-link ${plusLink}`}>
-                <span aria-hidden="true" className="text-[1.15em] leading-none">
-                  +
+              <span className={`masthead-heading ${colHeading}`} aria-hidden={scrolled}>
+                <span className={styles.slotClip}>
+                  <span className={`${styles.slotSlide} inline-block`} style={{ "--intro-delay": "280ms" } as CSSProperties}>
+                    My expertise
+                  </span>
                 </span>
-                Work
+              </span>
+              <span className={`masthead-link ${plusLink}`}>
+                <span className={styles.slotClip}>
+                  <span
+                    className={`${styles.slotSlide} inline-flex items-center gap-1.5`}
+                    style={{ "--intro-delay": "335ms" } as CSSProperties}
+                  >
+                    <span aria-hidden="true" className="text-[1.15em] leading-none">
+                      +
+                    </span>
+                    Work
+                  </span>
+                </span>
               </span>
               </button>
           </div>
@@ -252,7 +370,7 @@ export default function Hero({ compact = false }: { compact?: boolean }) {
 
         {/* tiles + language, hard right */}
         <div className="hidden min-[1025px]:flex items-center gap-[clamp(12px,1.4vw,26px)]">
-          {tiles.map((tile) => {
+          {tiles.map((tile, index) => {
             /* the label and arrow swap corners between the two tiles, which
                is what keeps the pair from reading as two copies of one chip */
             const flip = tile.corner === "top-right";
@@ -278,17 +396,24 @@ export default function Hero({ compact = false }: { compact?: boolean }) {
                   data-corner={tile.corner}
                   className="tile-wipe absolute inset-0 -z-10"
                 />
-                <span className="masthead-tile-content flex w-full items-center justify-between gap-2">
-                  <span
-                    aria-hidden="true"
-                    className={
-                      "tile-arrow text-[0.95em] leading-none transition-transform duration-[520ms] " +
-                      `ease-[cubic-bezier(0.22,0.61,0.36,1)] ${arrowShift}`
-                    }
-                  >
-                    {tile.external ? "↗" : "↘"}
+                <span className="masthead-tile-content flex w-full">
+                  <span className={`${styles.slotClipBlock} w-full`}>
+                    <span
+                      className={`${styles.slotSlide} flex w-full items-center justify-between gap-2`}
+                      style={{ "--intro-delay": `${400 + index * 70}ms` } as CSSProperties}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={
+                          "tile-arrow text-[0.95em] leading-none transition-transform duration-[520ms] " +
+                          `ease-[cubic-bezier(0.22,0.61,0.36,1)] ${arrowShift}`
+                        }
+                      >
+                        {tile.external ? "↗" : "↘"}
+                      </span>
+                      <span className="whitespace-nowrap">{tile.label}</span>
+                    </span>
                   </span>
-                  <span className="whitespace-nowrap">{tile.label}</span>
                 </span>
               </>
             );
@@ -297,21 +422,29 @@ export default function Hero({ compact = false }: { compact?: boolean }) {
                near-white page without reintroducing a warm tint. */
             const className = `masthead-tile ${tileBox} ${
               tile.tone === "primary" ? "bg-[#3149f5]" : "bg-[#e5e5e5]"
-            } ${face}`;
+            } ${face} ${compact ? "" : styles.tileEnter}`;
+
+            const tileStyle = compact
+              ? undefined
+              : ({ "--intro-delay": `${350 + index * 70}ms` } as CSSProperties);
 
             return tile.href.startsWith("/") ? (
-              <Link key={tile.label} href={tile.href} className={className}>
+              <Link key={tile.label} href={tile.href} className={className} style={tileStyle}>
                 {body}
               </Link>
             ) : (
-              <a key={tile.label} href={tile.href} className={className}>
+              <a key={tile.label} href={tile.href} className={className} style={tileStyle}>
                 {body}
               </a>
             );
           })}
 
           <span className="text-[clamp(12px,0.95vw,15px)] font-normal leading-none tracking-[-0.005em] text-ink">
-            EN
+            <span className={styles.slotClip}>
+              <span className={`${styles.slotSlide} inline-block`} style={{ "--intro-delay": "500ms" } as CSSProperties}>
+                EN
+              </span>
+            </span>
           </span>
         </div>
 
@@ -323,14 +456,18 @@ export default function Hero({ compact = false }: { compact?: boolean }) {
           onClick={menus.openNav}
           className="masthead-menu-trigger min-[1025px]:hidden min-h-[44px] -mr-2 -my-2 px-2 py-2 text-[12px] font-medium uppercase tracking-[0.05em] text-brand-ink"
         >
-          Menu <span aria-hidden="true" className="ml-1">[=]</span>
+          <span className={styles.slotClip}>
+            <span className={`${styles.slotSlide} inline-block`} style={{ "--intro-delay": "140ms" } as CSSProperties}>
+              Menu <span aria-hidden="true" className="ml-1">[=]</span>
+            </span>
+          </span>
         </button>
       </nav>
 
       {/* ── the strip's own rule ─────────────────────────────────── */}
       <span
         aria-hidden="true"
-        className="masthead-rule block h-px w-full bg-ink/20"
+        className={`masthead-rule block h-px w-full bg-ink/20 ${compact ? "" : styles.ruleDraw}`}
       />
       </header>
 
@@ -353,7 +490,7 @@ export default function Hero({ compact = false }: { compact?: boolean }) {
               copying it. */}
           <h1 ref={wordmark} data-font-ready={wordmarkReady} className={`${wordmarkFont.className} ${styles.wordmark} m-0 select-none text-[41cqw] uppercase leading-[0.74] tracking-[-0.03em] text-brand-ink`}>
             <span className="sr-only select-text">Mizu</span>
-            <span aria-hidden="true">Mizu</span>
+            <span aria-hidden="true" className={wordmarkReady ? "ink-enter" : undefined}>Mizu</span>
           </h1>
         </div>
 
@@ -361,11 +498,32 @@ export default function Hero({ compact = false }: { compact?: boolean }) {
             baseline of the wordmark */}
         <div className="flex flex-col justify-between gap-y-[clamp(28px,3.4vw,56px)] min-[1025px]:pt-[clamp(10px,1.4vw,26px)]">
           <p
-            className={`${riseIn} ${styles.statement} [animation-delay:0.42s]`}
+            ref={statementRef}
+            data-font-ready={wordmarkReady}
+            className={styles.statement}
           >
-            I build{" "}
-            <span>websites, apps and agents</span> that carry real weight in your
-            business.
+            {statementLines ? (
+              statementLines.map((line, lineIndex) => (
+                <span key={lineIndex} className={styles.statementLineMask}>
+                  <span
+                    className={styles.statementLine}
+                    style={{ "--line-i": lineIndex } as CSSProperties}
+                  >
+                    {line.map((seg, segIndex) => (
+                      <Fragment key={segIndex}>
+                        {segIndex > 0 ? " " : null}
+                        {seg.accent ? <span className={styles.statementAccent}>{seg.text}</span> : seg.text}
+                      </Fragment>
+                    ))}
+                  </span>
+                </span>
+              ))
+            ) : (
+              <>
+                I build <span className={styles.statementAccent}>websites, apps and agents</span> that carry real
+                weight in your business.
+              </>
+            )}
           </p>
 
           <p

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/PageLink";
 import { about } from "@/data/about";
 import { gmailComposeUrl } from "@/lib/contact";
 import styles from "./About.module.css";
@@ -8,9 +8,9 @@ import GithubActivity from "./GithubActivity";
 import SkillIcon from "./SkillIcon";
 
 export default function About() {
-  return <main className={`${styles.page} page-enter`}>
+  return <main className={styles.page}>
     <section className={styles.opening} aria-labelledby="about-title">
-      <h1 id="about-title">{about.title}</h1>
+      <h1 id="about-title" className="ink-enter">{about.title}</h1>
       <div className={styles.introduction}>
         {about.introduction.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
         <a href={gmailComposeUrl()} target="_blank" rel="noopener noreferrer" className={styles.textLink}>{about.contactLabel}</a>

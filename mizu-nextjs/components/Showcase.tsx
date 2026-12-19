@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
+import Link from "@/components/PageLink";
 import { allWork } from "@/data/projects";
 import { homeContent } from "@/data/home";
 import { workPresentations } from "@/data/work";

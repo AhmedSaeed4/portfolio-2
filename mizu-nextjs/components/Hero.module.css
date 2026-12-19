@@ -1,11 +1,86 @@
-.wordmark[data-font-ready="false"] { visibility: hidden; }
-.wordmark[data-font-ready="true"] { animation: fadeIn 350ms ease both; }
-@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-@media (scripting: none) {
-  .wordmark[data-font-ready="false"] { visibility: visible; }
+/* ============ MASTHEAD INTRO (homepage first load) ============ */
+.slotClip {
+  display: inline-block;
+  overflow: clip;
+  padding-block: 0.18em;
+  margin-block: -0.18em;
+  vertical-align: top;
 }
-@media (prefers-reduced-motion: reduce) { .wordmark { animation: none !important; } }
 
+.slotClipBlock {
+  display: block;
+  overflow: clip;
+  padding-block: 0.18em;
+  margin-block: -0.18em;
+}
+
+.slotSlide {
+  will-change: transform;
+}
+
+.mastheadIntro .slotSlide {
+  animation: slotUnmask 780ms cubic-bezier(0.16, 1, 0.3, 1) var(--intro-delay, 0ms) both;
+}
+
+.ruleDraw {
+  transform-origin: left center;
+  animation: ruleScaleX 980ms cubic-bezier(0.16, 1, 0.3, 1) 110ms both;
+}
+
+.dividerDraw {
+  transform-origin: top center;
+  animation: dividerScaleY 760ms cubic-bezier(0.16, 1, 0.3, 1) 220ms both;
+}
+
+.tileEnter {
+  animation: tileArrive 740ms cubic-bezier(0.16, 1, 0.3, 1) var(--intro-delay, 350ms) both;
+}
+
+@keyframes slotUnmask {
+  from {
+    transform: translateY(135%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@keyframes ruleScaleX {
+  from {
+    scale: 0 1;
+  }
+  to {
+    scale: 1 1;
+  }
+}
+
+@keyframes dividerScaleY {
+  from {
+    scale: 1 0;
+  }
+  to {
+    scale: 1 1;
+  }
+}
+
+@keyframes tileArrive {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+  }
+  to {
+    opacity: 1;
+    translate: 0 0;
+  }
+}
+
+/* ============ GIANT WORDMARK (MIZU) ============ */
+.wordmark[data-font-ready="false"],
+.statement[data-font-ready="false"] {
+  visibility: hidden;
+}
+
+/* ============ STATEMENT ============ */
 .statement {
   margin: 0;
   max-width: 25ch;
@@ -17,7 +92,62 @@
   text-wrap: pretty;
 }
 
-.statement span { color: var(--color-brand-ink); }
+.statementAccent {
+  color: var(--color-brand-ink);
+}
+
+.statementLineMask {
+  display: block;
+  clip-path: inset(-0.04em -0.08em -0.16em);
+}
+
+.statementLine {
+  display: block;
+}
+
+.statement[data-font-ready="true"] .statementLine {
+  animation: statementLineIn 1200ms cubic-bezier(.3,0,.22,1) calc(240ms + var(--line-i) * 105ms) backwards;
+}
+
+@keyframes statementLineIn {
+  from {
+    opacity: 0;
+    transform: translateY(.18em);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (scripting: none) {
+  .wordmark[data-font-ready="false"],
+  .statement[data-font-ready="false"] {
+    visibility: visible;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wordmark[data-font-ready="false"],
+  .statement[data-font-ready="false"] {
+    visibility: visible;
+  }
+  .mastheadIntro .slotSlide,
+  .ruleDraw,
+  .dividerDraw,
+  .tileEnter,
+  .wordmark,
+  .statementLine {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    scale: none !important;
+    translate: none !important;
+  }
+  .statementLineMask {
+    clip-path: none !important;
+  }
+}
 
 @media (max-width: 1024px) {
   .statement {

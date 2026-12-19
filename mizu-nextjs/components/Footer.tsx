@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/PageLink";
 import { MizuMark } from "@/components/icons";
 import { footerCopy } from "@/data/footer";
 import { gmailComposeUrl } from "@/lib/contact";

@@ -3,6 +3,7 @@ import { Instrument_Sans, Inter, Inter_Tight } from "next/font/google";
 import MenuLayer from "@/components/MenuLayer";
 import SmoothScroll from "@/components/SmoothScroll";
 import ScrollReveals from "@/components/ScrollReveals";
+import { PageTransitionEnd } from "@/components/PageLink";
 import ChatWidget from "@/components/ChatWidget";
 import "./globals.css";
 
@@ -44,7 +45,7 @@ export default function RootLayout({
       className={`${instrument.variable} ${inter.variable} ${interTight.variable}`}
     >
       <body>
-        <MenuLayer><SmoothScroll /><ScrollReveals />{children}<ChatWidget /></MenuLayer>
+        <MenuLayer><SmoothScroll /><PageTransitionEnd /><ScrollReveals />{children}<ChatWidget /></MenuLayer>
       </body>
     </html>
   );

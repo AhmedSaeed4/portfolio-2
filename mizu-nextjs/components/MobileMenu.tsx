@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { usePageNavigation } from "./PageLink";
 import { GitHubIcon } from "@/components/icons";
 import { GITHUB_URL } from "@/data/social";
 
@@ -43,6 +44,7 @@ const topButton =
 export default function MobileMenu({ open, onClose, onOpenWork }: MobileMenuProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
+  const navigate = usePageNavigation();
   const pathname = usePathname();
 
   /* tap anywhere outside the sheet closes it — except taps inside the work
@@ -120,7 +122,7 @@ export default function MobileMenu({ open, onClose, onOpenWork }: MobileMenuProp
                   e.preventDefault();
                   if (link.action) link.action();
                   else if (link.href?.startsWith("/")) {
-                    router.push(link.href);
+                    if (!navigate(link.href)) router.push(link.href);
                     if (link.href.split("#")[0] === pathname) onClose();
                   }
                   else onClose();

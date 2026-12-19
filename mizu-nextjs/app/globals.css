@@ -215,6 +215,37 @@ html.lenis:not(.lenis-autoToggle).lenis-stopped { overflow: hidden; }
   .masthead-tile-content { transition: none; }
 }
 
+/* Sweep the ink across the original glyphs without shifting their baselines. */
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  @supports (background-clip: text) {
+    .ink-enter {
+      background-image: linear-gradient(105deg, var(--color-brand-ink) 37%, #455669 54%, #82909d 70%);
+      background-size: 300% 100%;
+      background-clip: text;
+      animation: inkPass 1850ms cubic-bezier(.32,0,.28,1) backwards;
+    }
+  }
+}
+
+@keyframes inkPass {
+  from { background-position: 88% 0; color: transparent; opacity: 0; }
+  to { background-position: 0 0; color: transparent; opacity: 1; }
+}
+
+/* Keep the incoming page live underneath its fading predecessor. */
+::view-transition-old(root) {
+  z-index: 1;
+  mix-blend-mode: normal;
+  animation: pageLeave 340ms cubic-bezier(.4,0,.2,1) both;
+}
+::view-transition-new(root) {
+  mix-blend-mode: normal;
+  animation: none;
+}
+@keyframes pageLeave {
+  to { opacity: 0; }
+}
+
 @keyframes pageEnter {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }

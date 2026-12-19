@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/PageLink";
 import { Caveat } from "next/font/google";
 import { notFound } from "next/navigation";
 import Cursor from "@/components/Cursor";
