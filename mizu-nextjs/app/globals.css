@@ -89,18 +89,19 @@ html.lenis:not(.lenis-autoToggle).lenis-stopped { overflow: hidden; }
   padding: clamp(10px, 0.9vw, 16px) clamp(18px, 2.4vw, 40px) 0;
   background: var(--color-surface);
   contain: layout paint;
-  clip-path: inset(0 0 var(--masthead-collapse) 0);
-  transition: clip-path var(--masthead-duration) var(--masthead-ease);
+  /* Move the surface and its bottom rule together so Chrome cannot
+     clip the 1px rule away while compositing a scroll frame. */
+  transform: translateY(calc(-1 * var(--masthead-collapse)));
+  transition: transform var(--masthead-duration) var(--masthead-ease);
 }
 .masthead-row {
   height: var(--masthead-row-height);
-  transform: translateY(calc(var(--masthead-collapse) / -2));
+  /* Offset half the parent travel to preserve the original label path. */
+  transform: translateY(calc(var(--masthead-collapse) / 2));
   transition: transform var(--masthead-duration) var(--masthead-ease);
 }
 .masthead-rule {
   margin-top: clamp(10px, 0.9vw, 15px);
-  transform: translateY(calc(-1 * var(--masthead-collapse)));
-  transition: transform var(--masthead-duration) var(--masthead-ease);
 }
 .masthead-columns {
   display: grid;

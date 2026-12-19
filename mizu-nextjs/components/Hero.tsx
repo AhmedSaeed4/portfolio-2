@@ -212,31 +212,55 @@ export default function Hero({ compact = false }: { compact?: boolean }) {
     let travel = 0;
     let collapsed = lastY > 48;
     setScrolled(collapsed);
+    let pending: number | undefined;
+
+    const cancelPending = () => {
+      window.clearTimeout(pending);
+      pending = undefined;
+    };
+    const commitDirection = (next: boolean) => {
+      cancelPending();
+      travel = 0;
+      if (next === collapsed) return;
+      collapsed = next;
+      setScrolled(next);
+    };
 
     const onScroll = () => {
       // The mobile menu temporarily fixes the body at the saved scroll offset.
-      if (document.body.style.position === "fixed") return;
+      if (document.body.style.position === "fixed") {
+        cancelPending();
+        travel = 0;
+        return;
+      }
       const nextY = Math.max(0, window.scrollY);
       const delta = nextY - lastY;
       lastY = nextY;
-      // Accumulate small movements in one direction, ignoring trackpad jitter.
-      travel = delta * travel < 0 ? delta : travel + delta;
       if (nextY <= 12) {
-        if (collapsed) setScrolled(false);
-        collapsed = false;
+        commitDirection(false);
+        return;
+      }
+      if (!delta) return;
+      const down = delta > 0;
+      if (down === collapsed) {
+        cancelPending();
         travel = 0;
-      } else if (Math.abs(travel) >= 6) {
-        const nextCollapsed = travel > 0 && nextY > 48;
-        if (nextCollapsed !== collapsed) {
-          collapsed = nextCollapsed;
-          setScrolled(collapsed);
-        }
-        travel = 0;
+        return;
+      }
+      travel += Math.abs(delta);
+      if (down && nextY <= 48) return;
+      // A small reverse pulse can disappear within a few frames. Give it
+      // time to settle, but never delay a full scroll or restart the timer.
+      if (travel >= 14) {
+        commitDirection(down);
+      } else if (travel >= 6 && pending === undefined) {
+        pending = window.setTimeout(() => commitDirection(down), 65);
       }
     };
     window.addEventListener("scroll", onScroll, { passive: true });
 
     return () => {
+      cancelPending();
       window.removeEventListener("scroll", onScroll);
       delete document.documentElement.dataset.mastheadScrolled;
     };

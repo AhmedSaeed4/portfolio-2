@@ -14,26 +14,23 @@
   margin-block: -0.18em;
 }
 
-.slotSlide {
-  will-change: transform;
-}
-
+/* Release the entrance transforms before the navbar's scroll transitions. */
 .mastheadIntro .slotSlide {
-  animation: slotUnmask 780ms cubic-bezier(0.16, 1, 0.3, 1) var(--intro-delay, 0ms) both;
+  animation: slotUnmask 780ms cubic-bezier(0.16, 1, 0.3, 1) var(--intro-delay, 0ms) backwards;
 }
 
 .ruleDraw {
   transform-origin: left center;
-  animation: ruleScaleX 980ms cubic-bezier(0.16, 1, 0.3, 1) 110ms both;
+  animation: ruleScaleX 980ms cubic-bezier(0.16, 1, 0.3, 1) 110ms backwards;
 }
 
 .dividerDraw {
   transform-origin: top center;
-  animation: dividerScaleY 760ms cubic-bezier(0.16, 1, 0.3, 1) 220ms both;
+  animation: dividerScaleY 760ms cubic-bezier(0.16, 1, 0.3, 1) 220ms backwards;
 }
 
 .tileEnter {
-  animation: tileArrive 740ms cubic-bezier(0.16, 1, 0.3, 1) var(--intro-delay, 350ms) both;
+  animation: tileArrive 740ms cubic-bezier(0.16, 1, 0.3, 1) var(--intro-delay, 350ms) backwards;
 }
 
 @keyframes slotUnmask {
