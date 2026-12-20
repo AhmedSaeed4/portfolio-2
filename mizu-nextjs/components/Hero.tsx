@@ -3,7 +3,6 @@
 import Link from "@/components/PageLink";
 import { type CSSProperties, Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMenus } from "@/components/MenuLayer";
-import { MizuMark } from "@/components/icons";
 import styles from "./Hero.module.css";
 
 const expertise = [
@@ -15,6 +14,24 @@ const expertise = [
 ];
 
 const tagline = ["Design that", "holds. Code", "that runs."];
+
+function AxisMark() {
+  return (
+    <svg aria-hidden="true" className={styles.axisMark} viewBox="-12 -12 24 24" fill="currentColor">
+      <g className={styles.rotor}>
+        {[0, 90, 180, 270].map((angle) => (
+          <g key={angle} transform={`rotate(${angle})`}>
+            <path
+              className={styles.arm}
+              d="M-4.55-4.55 Q-4-5.1-4-6.2 V-9.6 Q-4-11.6-2-11.6 H2 Q4-11.6 4-9.6 V-6.2 Q4-5.1 4.55-4.55 L1.78-1.78 A2.52 2.52 0 0 0-1.78-1.78 Z"
+            />
+          </g>
+        ))}
+        <circle className={styles.pivot} r="2.3" />
+      </g>
+    </svg>
+  );
+}
 
 function HeroStatement() {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -209,12 +226,12 @@ export default function Hero({ compact = false }: { compact?: boolean }) {
           }}
           className="masthead-logo no-underline inline-flex min-h-[44px] items-center gap-[0.42em] text-[clamp(17px,1.5vw,23px)] text-brand-ink select-none max-[1024px]:relative max-[1024px]:z-[530]"
         >
-          <span className={styles.slotClip}>
+          <span className={`${styles.slotClip} ${styles.brandClip}`}>
             <span
-              className={`${styles.slotSlide} inline-flex items-center gap-[0.42em] leading-none`}
+              className={`${styles.slotSlide} inline-flex items-center gap-[0.28em] leading-none`}
               style={{ "--intro-delay": "80ms" } as CSSProperties}
             >
-              <MizuMark className="h-[0.68em] w-auto shrink-0 -translate-y-[0.04em]" />
+              <AxisMark />
               <span className="font-normal tracking-[-0.025em]">Mizu</span>
             </span>
           </span>

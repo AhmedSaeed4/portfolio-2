@@ -7,6 +7,47 @@
   vertical-align: top;
 }
 
+.brandClip {
+  padding-inline-start: .2em;
+  margin-inline-start: -.2em;
+}
+
+.axisMark {
+  width: .82em;
+  height: .82em;
+  overflow: visible;
+  flex: none;
+  translate: 0 -.04em;
+}
+
+.rotor { transform: rotate(14deg); }
+.pivot { opacity: 0; }
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :global(.masthead-logo):hover .rotor {
+    animation: axisTurn 680ms cubic-bezier(.35,0,.15,1);
+  }
+  :global(.masthead-logo):hover .arm {
+    animation: axisSpread 680ms cubic-bezier(.22,.61,.36,1);
+  }
+  :global(.masthead-logo):hover .pivot {
+    animation: axisPivot 680ms ease;
+  }
+}
+
+@keyframes axisTurn {
+  from { transform: rotate(14deg); }
+  to { transform: rotate(104deg); }
+}
+@keyframes axisSpread {
+  0%, 100% { transform: translateY(0); }
+  40% { transform: translateY(-2.8px); }
+}
+@keyframes axisPivot {
+  0%, 100% { opacity: 0; transform: scale(.3); }
+  35%, 65% { opacity: 1; transform: scale(1); }
+}
+
 .slotClipBlock {
   display: block;
   overflow: clip;
