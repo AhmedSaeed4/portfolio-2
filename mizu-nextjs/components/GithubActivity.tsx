@@ -42,7 +42,8 @@ export default function GithubActivity() {
   }, []);
   const profile = activity.profiles[0];
   const width = profile.weeks.length * 14 + 32;
-  const summary = `${profile.total.toLocaleString("en-US")} contributions on GitHub`;
+  const total = "publishedTotal" in profile && typeof profile.publishedTotal === "number" ? profile.publishedTotal : profile.total;
+  const summary = `${total.toLocaleString("en-US")} contributions on GitHub`;
   return <section className={styles.activity} aria-labelledby="activity-title">
     <header className={styles.heading} data-scroll-reveal="text"><h2 id="activity-title">GitHub activity</h2></header>
     <div className={styles.card} data-scroll-reveal="fade">
@@ -67,7 +68,7 @@ export default function GithubActivity() {
       <h3>{summary}</h3>
       <p>Code, experiments and projects in progress.</p>
       <p className={styles.period}>{formatDate(profile.start)} – {formatDate(profile.end)}</p>
-      <a href={`https://github.com/${profile.login}`} target="_blank" rel="noopener noreferrer">View GitHub profile ↗</a>
+      <a href={`https://github.com/${profile.login}`} target="_blank" rel="noopener noreferrer">View GitHub profile</a>
       <time dateTime={activity.refreshedAt} className={styles.updated}>Updated {formatDate(activity.refreshedAt)}</time>
     </div>
   </section>;

@@ -8,7 +8,7 @@ const brands: Record<string, string> = {
   "Kubernetes & Helm": "kubernetes", Vercel: "vercel", Cloudflare: "cloudflare",
 };
 const symbols: Record<string, string> = {
-  "Graphic design": "m4 20 4-1 12-12-5-5L3 14l1 6Zm8-15 5 5M3 14l5 5",
+  "Visual design": "m4 20 4-1 12-12-5-5L3 14l1 6Zm8-15 5 5M3 14l5 5",
   "Motion graphics": "m9 5 11 7-11 7V5ZM3 7v10",
   "2D & 3D animation": "m12 2 9 5v10l-9 5-9-5V7l9-5Zm0 10 9-5M12 12 3 7m9 5v10",
   "Composition & typography": "M4 5h16M12 5v15M8 20h8M4 5v3m16-3v3",

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "@/components/PageLink";
 import { about } from "@/data/about";
 import { gmailComposeUrl } from "@/lib/contact";
@@ -12,7 +13,12 @@ export default function About() {
     <section className={styles.opening} aria-labelledby="about-title">
       <h1 id="about-title" className="ink-enter">{about.title}</h1>
       <div className={styles.introduction}>
-        {about.introduction.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+        {about.introduction.map(paragraph => <p key={paragraph}>{paragraph}</p>)}
+        <ul className={styles.points}>
+          {about.workSummary.map(item => (
+            <li key={item.emphasis}>{item.before}<strong>{item.emphasis}</strong>{item.after}</li>
+          ))}
+        </ul>
         <a href={gmailComposeUrl()} target="_blank" rel="noopener noreferrer" className={styles.textLink}>{about.contactLabel}</a>
       </div>
     </section>
@@ -32,10 +38,32 @@ export default function About() {
           <span className={styles.year}>{chapter.year}</span>
           <div><h3>{chapter.label}</h3><p>{chapter.copy}</p></div>
         </article>)}</div>
-        <Link href="/work" className={styles.workLink}>{about.workLabel}<span aria-hidden="true">↗</span></Link>
       </div>
     </section>
 
+    <section className={styles.history} aria-labelledby="history-title">
+      <h2 id="history-title" className={styles.sectionTitle} data-scroll-reveal="text">{about.workTitle}</h2>
+      {about.workHistory.map(item => (
+        <article key={item.href} data-scroll-reveal="fade">
+          <header>
+            <h3>{item.href.startsWith("/") ? (
+              <Link href={item.href}>{item.name}</Link>
+            ) : (
+              <a href={item.href} target="_blank" rel="noopener noreferrer">{item.name}</a>
+            )}</h3>
+            <p>{item.focus}</p>
+          </header>
+          <Image className={styles.workPreview} {...item.image} unoptimized />
+          <ul className={styles.points}>
+            {item.points.map(point => <li key={point}>{point}</li>)}
+          </ul>
+          <ul className={styles.tags} aria-label={`Tools used for ${item.name}`}>
+            {item.tools.map(tool => <li key={tool}>{tool}</li>)}
+          </ul>
+        </article>
+      ))}
+      <Link href="/work" className={styles.workLink}>{about.workLabel}</Link>
+    </section>
     <GithubActivity />
     <section className={styles.expertise} aria-labelledby="expertise-title">
       <header data-scroll-reveal="text"><h2 id="expertise-title" className={styles.sectionTitle}>{about.expertiseTitle}</h2><p>{about.expertiseIntroduction}</p></header>
@@ -50,7 +78,7 @@ export default function About() {
     </section>
     <section className={styles.invitation} aria-labelledby="invitation-title" data-scroll-reveal="text">
       <h2 id="invitation-title">{about.invitation}</h2>
-      <div><p>{about.invitationCopy}</p><a href={gmailComposeUrl()} target="_blank" rel="noopener noreferrer" className={styles.contact}>{about.contactLabel}<span aria-hidden="true">↗</span></a></div>
+      <div><p>{about.invitationCopy}</p><a href={gmailComposeUrl()} target="_blank" rel="noopener noreferrer" className={styles.contact}>{about.contactLabel}</a></div>
     </section>
   </main>;
 }

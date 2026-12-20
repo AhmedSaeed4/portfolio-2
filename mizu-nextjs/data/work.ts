@@ -14,6 +14,13 @@ export const workPageCopy = {
 } as const;
 
 export const workPresentations: Record<string, { label: string; image: string; alt: string; caption: string; services: string[] }> = {
+  stockroom: {
+    label: "What can we ship today?",
+    image: "/stockroom-card.webp",
+    alt: "Stockroom inventory mockup with a shipment summary above the stock list",
+    caption: "Warehouse inventory / Order availability",
+    services: ["Forward-deployed engineering", "Development", "MCP"],
+  },
   "digital-fte": {
     label: "Support that stays connected.",
     image: "/techflow-overview-navy.svg",

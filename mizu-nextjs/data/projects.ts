@@ -6,9 +6,9 @@
    ========================================================================== */
 
 /* thumb art kinds — one per real asset in ProjectThumb.tsx */
-export type ThumbKind = "dropsync" | "gamecam" | "warda" | "promptly" | "promptly-mobile" | "atlas" | "digital-fte";
+export type ThumbKind = "dropsync" | "gamecam" | "warda" | "promptly" | "promptly-mobile" | "atlas" | "digital-fte" | "stockroom";
 
-export type WorkCategoryLabel = "Website" | "Desktop App" | "Mobile App" | "Experiential" | "E-commerce" | "Digital FTE";
+export type WorkCategoryLabel = "Website" | "Desktop App" | "Mobile App" | "Experiential" | "E-commerce" | "Digital FTE" | "MCP App";
 
 /* the work-menu filters. Slugs drive /work/category/[slug]; counts
    are derived from allWork below, never hand-maintained. */
@@ -19,6 +19,7 @@ const categoryDefs: { label: WorkCategoryLabel; slug: string }[] = [
   { label: "Mobile App", slug: "mobile-app" },
   { label: "Experiential", slug: "experiential" },
   { label: "E-commerce", slug: "e-commerce" },
+  { label: "MCP App", slug: "mcp-app" },
 ];
 
 /* one card on the /work grid — and one /work/[slug] case study */
@@ -220,10 +221,24 @@ export const allWork: WorkItem[] = [
       "The project includes a Next.js support form, Docker builds, Kubernetes manifests and a documented Minikube deployment, plus pytest and Locust checks. API and worker workloads have separate scaling configurations. The repository documents local setup and the provider credentials needed to run the system; the architecture example is available through Atlas.",
     ],
   },
+  {
+    slug: "stockroom",
+    name: "Stockroom",
+    category: "MCP App",
+    year: "2026",
+    thumb: "stockroom",
+    blurb: "An inventory app for Claude and ChatGPT that shows what can ship today and what’s still on the way.",
+    tag: "MCP App",
+    github: "https://github.com/AhmedSaeed4/learn-mcp/tree/main/step-21-capstone-mcp-app",
+    media: { src: "/stockroom-availability.webp", alt: "Stockroom inventory concept showing available and incoming quantities for four products" },
+    overview: [
+      "A delivery due tomorrow can’t fill an order today. I built Stockroom so a warehouse team can ask about an order in chat and see which items are ready to leave the warehouse.",
+    ],
+  },
 ];
 
 /* ============================================================================
-   Everything below is derived — categories, totals and featured rows all
+   Everything below is derived - categories, totals and featured rows all
    read from allWork above, so counts can never drift out of sync.
    ========================================================================== */
 

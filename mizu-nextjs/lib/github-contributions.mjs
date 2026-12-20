@@ -39,13 +39,15 @@ export function parseGithubCalendar(html, fetchedAt = new Date().toISOString()) 
   const total = days.reduce((sum, day) => sum + day.contributionCount, 0);
   const heading = html.match(/<h2\b[^>]*\bid="js-contribution-activity-description"[^>]*>([\s\S]*?)<\/h2>/);
   const published = heading && text(heading[1]).match(/^([\d,]+) contributions? in\b/);
-  if (!published || Number(published[1].replaceAll(',', '')) !== total) throw new Error('GitHub contribution total mismatch');
+  // GitHub's rolling headline can differ from the sum of the visible cells.
+  const publishedTotal = published ? Number(published[1].replaceAll(',', '')) : NaN;
+  if (!Number.isSafeInteger(publishedTotal)) throw new Error('Missing GitHub contribution total');
   const weeks = [];
   for (const day of days) {
     if (!weeks.length || day.weekday === 0) weeks.push([]);
     weeks.at(-1).push(day);
   }
-  const result = { refreshedAt: fetchedAt, profiles: [{ login: GITHUB_LOGIN, total, start: days[0].date, end: days.at(-1).date, weeks }] };
+  const result = { refreshedAt: fetchedAt, profiles: [{ login: GITHUB_LOGIN, total, publishedTotal, start: days[0].date, end: days.at(-1).date, weeks }] };
   if (!isGithubActivity(result)) throw new Error('Invalid GitHub contribution data');
   return result;
 }
@@ -53,6 +55,7 @@ export function parseGithubCalendar(html, fetchedAt = new Date().toISOString()) 
 export function isGithubActivity(data) {
   if (!data || !Number.isFinite(Date.parse(data.refreshedAt)) || !Array.isArray(data.profiles) || data.profiles.length !== 1) return false;
   const profile = data.profiles[0];
+  if (profile?.publishedTotal !== undefined && (!Number.isSafeInteger(profile.publishedTotal) || profile.publishedTotal < 0)) return false;
   if (!profile || profile.login !== GITHUB_LOGIN || !Number.isInteger(profile.total) || profile.total < 0 || !Array.isArray(profile.weeks) || profile.weeks.length < 50 || profile.weeks.length > 54) return false;
   if (profile.weeks.some((week) => !Array.isArray(week) || week.length < 1 || week.length > 7)) return false;
   const days = profile.weeks.flat();

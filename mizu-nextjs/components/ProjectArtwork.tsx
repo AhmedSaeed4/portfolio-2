@@ -9,7 +9,7 @@ export default function ProjectArtwork({ item, priority = false }: { item: Pick<
   if (item.thumb === "atlas") return <div className={`${styles.artwork} ${styles.atlasArt}`}>
     <img className={styles.atlasScreenshot} src={presentation.image} alt={presentation.alt} loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : "auto"} />
   </div>;
-  if (item.thumb === "warda" || item.thumb === "promptly" || item.thumb === "promptly-mobile" || item.thumb === "digital-fte") return <div className={`${styles.artwork} ${styles.illustratedArt} ${item.thumb === "warda" ? styles.wardaArt : ""} ${item.thumb === "digital-fte" ? styles.techflowArt : ""}`}>
+  if (item.thumb !== "dropsync" && item.thumb !== "gamecam") return <div className={`${styles.artwork} ${styles.illustratedArt} ${item.thumb === "warda" ? styles.wardaArt : ""} ${item.thumb === "digital-fte" ? styles.techflowArt : ""}`}>
     <img className={styles.projectIllustration} src={presentation.image} alt={presentation.alt} loading={priority ? "eager" : "lazy"} fetchPriority={priority ? "high" : "auto"} />
   </div>;
   return <div className={`${styles.artwork} ${item.thumb === "dropsync" ? styles.dropArt : styles.gameArt}`}>

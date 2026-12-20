@@ -8,6 +8,7 @@ import type { ThumbKind } from "@/data/projects";
    composed card SVG in public/, add the ThumbKind here + in
    projects.ts. */
 export const THUMB_SRC: Record<ThumbKind, string> = {
+  stockroom: "/stockroom-card.webp",
   "digital-fte": "/techflow-overview-navy.svg",
   atlas: "/atlas-homepage-light.png",
   dropsync: "/dropsync-workspace.svg",
@@ -18,6 +19,7 @@ export const THUMB_SRC: Record<ThumbKind, string> = {
 };
 
 const THUMB_ALT: Record<ThumbKind, string> = {
+  stockroom: "Stockroom inventory and shipment summary",
   "digital-fte": "TechFlow connected customer-support artwork",
   atlas: "Atlas software architecture mapping tool",
   dropsync: "DropSync workspace with file sharing and an AI assistant",

@@ -23,16 +23,27 @@ test('parses a complete public calendar and preserves exact totals and date orde
   assert.equal(result.profiles[0].end, snapshot.profiles[0].end);
   assert.equal(isGithubActivity(result), true);
 });
-test('rejects missing daily counts, truncated markup and inconsistent totals', async () => {
+test('keeps the headline independent of validated daily counts', async () => {
+  const { parseGithubCalendar, isGithubActivity } = await source;
+  const result = parseGithubCalendar(calendarFixture({ totalOffset: 9 }));
+  const profile = result.profiles[0];
+  assert.equal(profile.total, snapshot.profiles[0].total);
+  assert.equal(profile.publishedTotal, profile.total + 9);
+  assert.ok(isGithubActivity(result));
+  profile.total++;
+  assert.equal(isGithubActivity(result), false);
+});
+test('rejects missing daily counts, truncated markup and missing headlines', async () => {
   const { parseGithubCalendar } = await source;
   assert.throws(() => parseGithubCalendar(calendarFixture({ omitTooltip: true })), /Incomplete/);
   assert.throws(() => parseGithubCalendar('<html>Rate limited</html>'), /Incomplete/);
-  assert.throws(() => parseGithubCalendar(calendarFixture({ totalOffset: 1 })), /total mismatch/);
+  assert.throws(() => parseGithubCalendar(calendarFixture().replace(/<h2.*?<\/h2>/, '')), /Missing/);
 });
 test('rejects wrong accounts, missing weeks and invalid dates before client rendering', async () => {
   const { isGithubActivity } = await source;
   for (const mutate of [
     data => { data.profiles[0].login = 'another-account'; },
+    data => { data.profiles[0].publishedTotal = -1; },
     data => { data.profiles[0].weeks.pop(); },
     data => { data.profiles[0].weeks[0][0].date = '2026-02-30'; },
     data => { data.refreshedAt = 'not-a-date'; },

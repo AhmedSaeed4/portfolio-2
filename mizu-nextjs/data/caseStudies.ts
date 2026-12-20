@@ -3,6 +3,10 @@ export const caseStudyCopy = { allWork: "All work", credit: "By MIZU", overview:
 type CaseStudy = { tone: string; liveLabel: string; features: { title: string; text: string }[] };
 
 export const projectBuilds: Record<string, { summary: string; tools: string[] }> = {
+  stockroom: {
+    summary: "I built the MCP server on Cloudflare Workers and connected it to PostgreSQL. I used sample warehouse data to test how the app distinguishes available stock from incoming deliveries.",
+    tools: ["MCP", "Cloudflare Workers", "PostgreSQL"],
+  },
   "digital-fte": { summary: "FastAPI and PostgreSQL connect customer intake to a separate agent worker. Kafka carries events, with database polling as a fallback. The OpenAI Agents SDK handles specialist handoffs, while Docker and Kubernetes manifests define the deployment and separate API/worker scaling.", tools: ["OpenAI Agents SDK", "FastAPI", "PostgreSQL", "Kafka", "Kubernetes"] },
   dropsync: { summary: "Privacy shaped the architecture. Drops are encrypted in the browser before upload, while shared workspaces sync across devices. The assistant verifies requests on the server and keeps password-protected content behind separate checks.", tools: ["Browser encryption", "Real-time sync", "AI backend"] },
   "game-cam": { summary: "A native C++ plugin connects to the control panel through shared memory. Camera movement is recorded onto separate yaw and pitch layers, keeping the resulting keyframes editable inside After Effects.", tools: ["C++", "Shared memory", "After Effects"] },
@@ -12,6 +16,11 @@ export const projectBuilds: Record<string, { summary: string; tools: string[] }>
   "promptly-mobile": { summary: "Built for Android 8.0 and later, the app sends audio to Groq’s Whisper API with the user’s own key. It retries temporary connection failures and copies finished text to the clipboard for manual pasting.", tools: ["Android", "Groq Whisper", "Clipboard", "Connection retries"] },
 };
 export const caseStudies: Record<string, CaseStudy> = {
+  stockroom: { tone: "cream", liveLabel: "Open Stockroom", features: [
+    { title: "Check stock in chat", text: "Ask about a product in Claude or ChatGPT and review the inventory without leaving the conversation." },
+    { title: "See what’s available", text: "Compare quantities across products to spot which items might hold up an order." },
+    { title: "Plan around deliveries", text: "Incoming units appear separately so the team can see what still needs to arrive." },
+  ] },
   "digital-fte": { tone: "charcoal", liveLabel: "Explore TechFlow", features: [
     { title: "Three channels, one history", text: "Gmail, WhatsApp and web-form enquiries share customer and ticket records, giving support the context to continue a conversation across channels." },
     { title: "Specialists with clear roles", text: "Triage routes requests to support or escalation. Knowledge-base tools and ticket operations help the agents respond, while escalation records cases for human attention." },
