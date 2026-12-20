@@ -37,7 +37,7 @@ function AxisCanvas() {
     };
   }, []);
   return <canvas ref={ref} width="1920" height="880" tabIndex={-1}
-    aria-label="AXIS sculpture. Drag to spin or tap to reverse. Arrow keys set direction. Space pauses or resumes." />;
+    aria-label="MIZU sculpture. Drag to spin or tap to reverse. Arrow keys set direction. Space pauses or resumes." />;
 }
 
 export default function Showcase() {
@@ -49,7 +49,7 @@ export default function Showcase() {
       <h2 id="home-intro-title" className="sr-only">{homeContent.title}</h2>
       <div className={styles.introMedia}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/glasshouse-front.webp" alt="Translucent AXIS sculpture filled with dark beads in front of backlit foliage" width="1920" height="880" decoding="async" />
+        <img src="/glasshouse-front.webp" alt="Translucent MIZU sculpture filled with dark beads in front of backlit foliage" width="1920" height="880" decoding="async" />
         <AxisCanvas />
       </div>
       <div className={styles.introCopy} data-scroll-reveal="text">
