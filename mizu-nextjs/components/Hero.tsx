@@ -1,81 +1,54 @@
 "use client";
 
 import Link from "@/components/PageLink";
-import { Manrope } from "next/font/google";
 import { type CSSProperties, Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useMenus } from "@/components/MenuLayer";
 import { MizuMark } from "@/components/icons";
 import styles from "./Hero.module.css";
 
-const wordmarkFont = Manrope({
-  subsets: ["latin"],
-  weight: "300",
-  display: "block",
-  preload: true,
-});
+const expertise = [
+  ["Web development", "Websites & web applications"],
+  ["AI development", "SaaS & intelligent agents"],
+  ["App development", "Desktop & mobile applications"],
+  ["Automation", "Workflows & integrations"],
+  ["Design", "Interfaces & experiences"],
+];
 
-/* Preserve the existing entrance for hidden/supporting hero copy. */
-const riseIn = "rise animate-[riseIn_0.9s_cubic-bezier(0.22,0.61,0.36,1)_both]";
-
-type StatementSegment = { text: string; accent: boolean };
-
-function measureStatementLines(paragraph: HTMLElement): StatementSegment[][] | null {
-  const tokens: Array<{ text: string; accent: boolean; top: number; height: number }> = [];
-  const range = document.createRange();
-
-  const collectNode = (node: Text, accent: boolean) => {
-    const content = node.textContent ?? "";
-    const pattern = /\S+/g;
-    let match: RegExpExecArray | null;
-    while ((match = pattern.exec(content)) !== null) {
-      range.setStart(node, match.index);
-      range.setEnd(node, match.index + match[0].length);
-      const rect = range.getBoundingClientRect();
-      if (rect.height > 0) {
-        tokens.push({ text: match[0], accent, top: rect.top, height: rect.height });
-      }
-    }
-  };
-
-  for (const child of Array.from(paragraph.childNodes)) {
-    if (child.nodeType === Node.TEXT_NODE) {
-      collectNode(child as Text, false);
-    } else if (child.nodeType === Node.ELEMENT_NODE) {
-      const accent = child.nodeName === "SPAN";
-      for (const grandChild of Array.from(child.childNodes)) {
-        if (grandChild.nodeType === Node.TEXT_NODE) {
-          collectNode(grandChild as Text, accent);
-        }
-      }
-    }
-  }
-
-  if (tokens.length === 0) return null;
-
-  const lines: StatementSegment[][] = [];
-  let currentTop = tokens[0].top;
-  let currentLine: StatementSegment[] = [];
-
-  for (const token of tokens) {
-    const threshold = Math.max(4, token.height * 0.35);
-    if (Math.abs(token.top - currentTop) > threshold) {
-      lines.push(currentLine);
-      currentLine = [];
-      currentTop = token.top;
-    }
-    const last = currentLine[currentLine.length - 1];
-    if (last && last.accent === token.accent) {
-      last.text = `${last.text} ${token.text}`;
-    } else {
-      currentLine.push({ text: token.text, accent: token.accent });
-    }
-  }
-  if (currentLine.length > 0) lines.push(currentLine);
-  return lines;
-}
-
-/* hero copy — pulled out of the JSX so the layout below stays about layout */
 const tagline = ["Design that", "holds. Code", "that runs."];
+
+function HeroStatement() {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    const title = heading.current;
+    if (!title) return;
+    let active = true;
+    document.fonts.ready.then(() => {
+      if (!active) return;
+      // Group by the browser's balanced lines without changing the wrapping.
+      const words = Array.from(title.querySelectorAll<HTMLSpanElement>("span > span"));
+      const tops = words.map(word => word.offsetTop);
+      const rows = [...new Set(tops)];
+      words.forEach((word, i) => {
+        word.style.setProperty("--line", String(rows.indexOf(tops[i])));
+      });
+      title.dataset.ready = "true";
+    });
+    return () => { active = false; };
+  }, []);
+
+  return (
+    <h1 ref={heading} className={styles.statement}>
+      {["I build", "websites, apps and agents", "that carry real weight in your business."].map((phrase, i) => (
+        <span key={phrase} className={i === 1 ? styles.accent : undefined}>
+          {i > 0 && " "}
+          {phrase.split(" ").map((word, j) => (
+            <Fragment key={word}>{j > 0 && " "}<span>{word}</span></Fragment>
+          ))}
+        </span>
+      ))}
+    </h1>
+  );
+}
 
 const aboutLinks = ["About"];
 
@@ -143,63 +116,12 @@ const plusLink =
 const colHeading =
   "text-[clamp(12px,0.95vw,14px)] font-normal leading-none tracking-[-0.005em] text-ink";
 
-/* Hero — an editorial masthead above a full-bleed wordmark.
-
-   Top strip: mark + wordmark on the left, a mid band of stacked nav columns
-   separated by a hairline rule, then the two destination tiles and the
-   language label hard right. Below the strip's own rule, the wordmark is set
-   enormous in the light display cut so it spans its column edge to edge,
-   with the brand statement and a small note in a right-hand column that
-   spans the same baseline. The wordmark uses a scoped Manrope Light trial
-   beside the Instrument Sans statement, the site's shared editorial family.
-
-   Tiles and mid columns are desktop-only; below 1025px the strip collapses
-   to the mark + wordmark and the mobile MENU trigger, and the tiles become a
-   full-width row so Contact stays one tap away. */
 export default function Hero({ compact = false }: { compact?: boolean }) {
   /* menu state lives in MenuLayer (root layout) so the panels survive the
      route changes their own links trigger; this component only hosts the
      triggers (mobile MENU button, desktop WORK link) */
   const menus = useMenus();
   const [scrolled, setScrolled] = useState(false);
-  const wordmark = useRef<HTMLHeadingElement>(null);
-  const statementRef = useRef<HTMLParagraphElement>(null);
-  const [wordmarkReady, setWordmarkReady] = useState(false);
-  const [statementLines, setStatementLines] = useState<StatementSegment[][] | null>(null);
-
-  useLayoutEffect(() => {
-    if (compact || !wordmark.current) return;
-    let active = true;
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const wordmarkFamily = getComputedStyle(wordmark.current).fontFamily.split(",")[0];
-    const statementFamily = statementRef.current
-      ? getComputedStyle(statementRef.current).fontFamily.split(",")[0]
-      : null;
-
-    const reveal = () => {
-      if (!active) return;
-      if (!reduced && statementRef.current) {
-        setStatementLines(measureStatementLines(statementRef.current));
-      }
-      setWordmarkReady(true);
-    };
-
-    // Start the entrance only after the hero fonts' actual glyphs are ready so
-    // neither MIZU's width nor the measured statement line breaks shift.
-    const loads = [document.fonts.load(`300 1em ${wordmarkFamily}`)];
-    if (statementFamily) loads.push(document.fonts.load(`400 1em ${statementFamily}`));
-    Promise.all(loads).then(reveal, reveal);
-
-    const mountWidth = window.innerWidth;
-    const onResize = () => {
-      if (window.innerWidth !== mountWidth) setStatementLines(null);
-    };
-    window.addEventListener("resize", onResize, { passive: true });
-    return () => {
-      active = false;
-      window.removeEventListener("resize", onResize);
-    };
-  }, [compact]);
 
   // One CSS state controls every moving part, including the dropdown.
   // Publish it before paint so labels and clipping cannot start a frame apart.
@@ -495,71 +417,25 @@ export default function Hero({ compact = false }: { compact?: boolean }) {
       />
       </header>
 
-      {/* ── wordmark + statement ─────────────────────────────────── */}
-      {!compact && <div className="mt-[clamp(20px,2vw,34px)] grid grid-cols-1 items-start gap-y-[clamp(26px,3vw,48px)] min-[1025px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] min-[1025px]:gap-x-[clamp(28px,3.4vw,72px)]">
-        {/* giant wordmark. The cell is the query container and the h1 is
-            sized in cqw against it, so the word always spans the column
-            instead of resting on a guessed-at vw clamp. cqw resolves
-            against the NEAREST ancestor container, which is why @container
-            sits on this wrapper and not on the h1 itself. */}
-        <div className="@container m-0">
-          {/* Container-relative sizing preserves the existing hero grid.
-              Manrope Light at 41cqw occupies about 91% of this column at
-              1440px; recheck letter bounds when changing font or tracking. */}
-          {/* select-none: at 41cqw a stray drag across the masthead would
-              otherwise paint a selection block over a third of the screen.
-              user-select is deliberately NOT "none" on the sr-only copy —
-              it sits inside the h1 so it inherits, and it is the wordmark's
-              only accessible text, so it stays selectable for anyone
-              copying it. */}
-          <h1 ref={wordmark} data-font-ready={wordmarkReady} className={`${wordmarkFont.className} ${styles.wordmark} m-0 select-none text-[41cqw] uppercase leading-[0.74] tracking-[-0.03em] text-brand-ink`}>
-            <span className="sr-only select-text">Mizu</span>
-            <span aria-hidden="true" className={wordmarkReady ? "ink-enter" : undefined}>Mizu</span>
-          </h1>
+      {!compact && (
+        <div className={styles.heroIndex}>
+          <HeroStatement />
+          <div className={styles.directory}>
+            <dl aria-label="Expertise">
+              {expertise.map(([area, description]) => (
+                <div key={area} className={styles.group}>
+                  <dt>{area}</dt>
+                  <dd>{description}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className={styles.since}>
+              <span>Designing and building since</span>
+              <time className="ink-enter" dateTime="2023">2023</time>
+            </p>
+          </div>
         </div>
-
-        {/* right column: the statement, and a small note pinned to the
-            baseline of the wordmark */}
-        <div className="flex flex-col justify-between gap-y-[clamp(28px,3.4vw,56px)] min-[1025px]:pt-[clamp(10px,1.4vw,26px)]">
-          <p
-            ref={statementRef}
-            data-font-ready={wordmarkReady}
-            className={styles.statement}
-          >
-            {statementLines ? (
-              statementLines.map((line, lineIndex) => (
-                <span key={lineIndex} className={styles.statementLineMask}>
-                  <span
-                    className={styles.statementLine}
-                    style={{ "--line-i": lineIndex } as CSSProperties}
-                  >
-                    {line.map((seg, segIndex) => (
-                      <Fragment key={segIndex}>
-                        {segIndex > 0 ? " " : null}
-                        {seg.accent ? <span className={styles.statementAccent}>{seg.text}</span> : seg.text}
-                      </Fragment>
-                    ))}
-                  </span>
-                </span>
-              ))
-            ) : (
-              <>
-                I build <span className={styles.statementAccent}>websites, apps and agents</span> that carry real
-                weight in your business.
-              </>
-            )}
-          </p>
-
-          <p
-            hidden
-            className={`${riseIn} m-0 text-[clamp(12px,0.95vw,15px)] font-normal leading-[1.25] tracking-[-0.005em] text-ink/70 [animation-delay:0.55s]`}
-          >
-            Working together
-            <br />
-            since 2023
-          </p>
-        </div>
-      </div>}
+      )}
     </section>
   );
 }
