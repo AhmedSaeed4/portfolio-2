@@ -353,6 +353,7 @@ httpx2==2.16.0 \
     --hash=sha256:fd2c5d7909e8d86fe92d53020c310ca0e4e431b838c207c5754b9bbf0308d49a
     # via
     #   mcp
+    #   mizu-agent
     #   openai
     #   openai-agents
 httpx2-jsfetch==1.0 ; sys_platform == 'emscripten' \

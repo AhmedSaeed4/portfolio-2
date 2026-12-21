@@ -102,6 +102,10 @@ def ranked(query, scope):
 def summary(slug):
     p = PROJECTS[slug]
     detail = p["build"]
+    if slug == "stockroom":
+        detail = ("This capstone uses sample warehouse data. The demo shows which items "
+                  "can ship today and which are still on the way. It is not a live inventory feed. "
+                  "Built with MCP, Cloudflare Workers and PostgreSQL.")
     if slug == "dropsync":
         detail = ("Browser encryption covers files under 10 MB. Files of 10 MB or more "
                   "are stored unencrypted, with HTTPS in transit. Live calls are desktop only.")
@@ -164,6 +168,17 @@ def search(query, history=()):
     def asks(pattern):
         return re.search(r"\b(?:" + pattern + r")\b", q)
 
+    # The starter chip is an invitation to explore, not a project brief.
+    if q.strip(" .!?") in {
+        "where should i start", "where do i start", "where should i begin",
+        "what should i look at first", "what should i check out", "just browsing",
+    }:
+        picks = recommendations(q, history)[:2]
+        if not picks:
+            return "The visitor has seen every project. Offer to explore a favorite in more depth."
+        return "\n".join(["Portfolio tour. Invite the visitor to explore these projects in order:",
+                          *(summary(slug) for slug in picks)])
+
     # Keep staffing questions out of project search ("team" also matches workspaces).
     if not scope and asks(
         r"solo or (?:as )?(?:a )?team|(?:work|working) (?:as |in )?(?:a )?"
@@ -198,7 +213,7 @@ def search(query, history=()):
     examples = asks(
         "projects|portfolio|examples?|best project|favorite project|favourite project|showcase|recommendations?|recommend|what .*built|show .*work|"
         "list .*work|what .*made|worked on|what .*done|what else|anything else|another one|"
-        "what do you do|what does ahmed do|where should i start|i have a project"
+        "what do you do|what does ahmed do|i have a project"
     ) or (q.strip(" ?.!") in {"more", "more please", "show me more"} and history)
     brief = preferences(q) and asks(
         "build|building|make|create|creating|want|need|looking|design|redesign|develop|architect|help|interested"

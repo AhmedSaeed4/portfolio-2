@@ -169,6 +169,7 @@ function createSession(cb: {
    (caller may retry the non-streaming endpoint), "stream" means it broke or
    errored mid-run (partial text may already be visible). */
 export async function streamAgentChat(opts: {
+  token: string;
   message: string;
   history: WireMessage[];
   signal?: AbortSignal;
@@ -185,7 +186,7 @@ export async function streamAgentChat(opts: {
   let connected = false;
   try {
     const res = await fetch(AGENT_URL + "/api/agent/stream", {
-      method: "POST", headers: { "Content-Type": "application/json" },
+      method: "POST", headers: { "Content-Type": "application/json", "X-Turnstile-Token": opts.token },
       body: JSON.stringify({ message: opts.message, history: boundedHistory(opts.history, opts.message) }),
       signal: controller.signal,
     });

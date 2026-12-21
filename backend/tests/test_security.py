@@ -101,6 +101,9 @@ class RequestTests(unittest.IsolatedAsyncioTestCase):
         self.app = RequestProtection(main.app, self.limiter, main.ALLOWED_ORIGINS)
         # Bypass only the nested middleware's admission; exercise our fresh limiter.
         self.patch = patch.object(main.limiter, "acquire", return_value="inner-test")
+        verification = patch.object(main, "verify_chat")
+        verification.start()
+        self.addCleanup(verification.stop)
         self.patch.start()
         self.addCleanup(self.patch.stop)
 

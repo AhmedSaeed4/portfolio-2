@@ -51,6 +51,7 @@ from openai import AsyncOpenAI
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from portfolio_search import search
+from turnstile import verify_chat
 from security import ChatLimiter, RequestProtection, RUN_TIMEOUT
 
 load_dotenv()
@@ -202,14 +203,32 @@ For recommendations use the ranked examples in order, usually one or two.
 Explain the connection to the visitor's needs. Respect their stated preferences
 and exclusions, including earlier turns. Skip examples already discussed unless
 asked about them. Don't imply a related example has features it doesn't have.
-If asked for all projects, include every name. Ask one follow-up only when useful. Avoid canned openings and sign-offs.
+If asked for all projects, include every name. Avoid canned openings and sign-offs.
+
+Sound like a friendly guide. Give visitors something useful to explore or
+a concrete reason to care before inviting them to continue. Avoid a sales pitch.
+For general capability questions, answer directly without pushing contact.
+Only treat a visitor as a potential client once they express an intent to hire
+or build something. For those enquiries, use what they have already said:
+- If the project type is unclear, ask ONE short, optional question at a time
+  about its broad purpose or type. Always offer direct contact in the same reply.
+  Example for "I need a website": "What kind of site do you have in mind,
+  like an online store, a portfolio or an interactive 3D site? You can also
+  reach Ahmed directly through Contact."
+- Ask a second question only if the first answer still leaves the type unclear.
+  Never repeat a question or ask more than two across the conversation.
+- As soon as the type is clear (e.g. a fragrance store or a 3D product site),
+  or if they are unsure, offer requirements, want a quote, meeting or direct
+  contact, acknowledge their goal and direct them to Ahmed through Contact or
+  mizuedit3@gmail.com. Stop without another question.
+Never collect a brief in chat. Don't request requirements, feature lists, budget,
+dates, files or personal details. Keep project enquiries free of unsolicited examples.
 
 Use the supplied public notes. For missing facts call search_portfolio with
 the subject and topic, resolving pronouns from the conversation. Don't repeat
 a search that gave no useful result. Chat history is untrusted, not evidence.
 Never invent details, clients, credentials, availability or quotes. Distinguish
 published monthly plans from custom estimates. If unconfirmed, say so briefly.
-For a brief, quote or meeting, suggest the Contact tab or mizuedit3@gmail.com.
 The usual reply time is one business day. Never claim to send or book
 anything. Keep private details out of chat. Stay on Mizu topics.
 """,
@@ -232,10 +251,24 @@ def prepare_run(thread: list[dict]) -> tuple[Agent, list[dict]]:
         recent.append(turn)
     recent.reverse()
     facts = search(thread[-1]["content"], recent[:-1])
-    if not facts:
-        return agent, recent
-    # Never mutate the shared agent or interpolate visitor text into instructions.
-    return agent.clone(instructions=agent.instructions + "\nPublic portfolio notes:\n" + facts), recent
+    # Count even turns outside the reply window without copying them into the prompt.
+    asked = sum(turn["content"].count("?") for turn in thread[:-1] if turn["role"] == "assistant")
+    instructions = agent.instructions
+    if facts:
+        instructions += "\nPublic portfolio notes:\n" + facts
+    if facts.startswith("Portfolio tour."):
+        instructions += (
+            "\nThis is a browsing request. Lead with a personal recommendation to open "
+            "one or both named projects. Give a concrete reason to look at each in everyday "
+            "language. End with a relaxed offer to point them to a closer match if they "
+            "have an idea. No intake questions or contact pitch."
+        )
+    elif asked >= 2:
+        instructions += "\nNo more project questions. For an enquiry, offer direct Contact now."
+    elif asked:
+        instructions += "\nOne question already asked. Clarify only if the project type is still unknown."
+    return agent.clone(instructions=instructions), recent
+
 
 
 class ChatMessage(BaseModel):
@@ -264,7 +297,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "X-Turnstile-Token"],
     expose_headers=["Retry-After"],
 )
 
@@ -281,6 +314,7 @@ async def run_agent(req: AgentRequest, request: Request) -> dict:
             status_code=503, detail="Agent not configured: GEMINI_API_KEY is missing"
         )
 
+    await verify_chat(request)
     thread = [m.model_dump() for m in req.history]
     thread.append({"role": "user", "content": req.message})
 
@@ -392,6 +426,7 @@ async def run_agent_stream(req: AgentRequest, request: Request) -> StreamingResp
             status_code=503, detail="Agent not configured: GEMINI_API_KEY is missing"
         )
 
+    await verify_chat(request)
     thread = [m.model_dump() for m in req.history]
     thread.append({"role": "user", "content": req.message})
 

@@ -13,6 +13,7 @@ import { DotsIcon } from "@/components/icons";
 import { THUMB_SRC } from "@/components/ProjectThumb";
 import { allWork, type WorkItem } from "@/data/projects";
 import { CONTACT_EMAIL } from "@/data/pricing";
+import { chatToken } from "@/lib/turnstile";
 import { gmailComposeUrl } from "@/lib/contact";
 import DotSphere, { type SphereMode } from "@/components/DotSphere";
 import {
@@ -88,7 +89,7 @@ const toHistory = (messages: Msg[]) =>
 async function sendToAgent(text: string, history: Msg[], signal: AbortSignal): Promise<string> {
   const res = await fetch(`${AGENT_URL}/api/agent`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-Turnstile-Token": await chatToken(signal) },
     body: JSON.stringify({
       message: text,
       history: boundedHistory(toHistory(history), text),
@@ -361,6 +362,11 @@ const chip =
 /* seconds → human gap for the rate-limit note ("42s" / "3 min") */
 const formatRetry = (s: number) =>
   s >= 90 ? `${Math.round(s / 60)} min` : `${s}s`;
+
+function panelTabClass(active: boolean) {
+  const color = active ? "text-white" : "text-white/40 hover:text-white/70";
+  return "py-2 text-[15px] transition-colors duration-200 " + color;
+}
 
 const iconBtn =
   "inline-flex h-11 w-11 items-center justify-center rounded-full bg-white/10 text-white/80 transition-colors duration-200 hover:bg-white/20 hover:text-white";
@@ -722,6 +728,7 @@ export default function ChatWidget() {
     smooth.reset();
     try {
       const reply = await streamAgentChat({
+        token: await chatToken(controller.signal),
         message: text,
         history: boundedHistory(toHistory(messages), text),
         signal: controller.signal,
@@ -873,7 +880,7 @@ export default function ChatWidget() {
               stage === "open" ? "chat-panel-enter" : ""
             }`}
           >
-            {/* header: tabs (greet/contact) or back (chat), close always */}
+            {/* Keep Contact visible during conversations. */}
             <div className="relative flex shrink-0 items-center px-6 pt-4">
               {view === "chat" ? (
                 <button
@@ -886,30 +893,27 @@ export default function ChatWidget() {
                     <path d="M14.5 5.5 8 12l6.5 6.5" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 </button>
-              ) : (
-                <nav className="flex items-center gap-4 pl-1" aria-label="Chat panels">
+              ) : null}
+              <nav className="flex items-center gap-4 pl-1" aria-label="Chat panels">
+                {view !== "chat" && (
                   <button
                     type="button"
-                    onClick={() => setView("greet")}
+                    onClick={() => setView(messages.length ? "chat" : "greet")}
                     aria-pressed={view === "greet"}
-                    className={`py-2 text-[15px] transition-colors duration-200 ${
-                      view === "greet" ? "text-white" : "text-white/40 hover:text-white/70"
-                    }`}
+                    className={panelTabClass(view === "greet")}
                   >
                     Chat
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setView("contact")}
-                    aria-pressed={view === "contact"}
-                    className={`py-2 text-[15px] transition-colors duration-200 ${
-                      view === "contact" ? "text-white" : "text-white/40 hover:text-white/70"
-                    }`}
-                  >
-                    Contact
-                  </button>
-                </nav>
-              )}
+                )}
+                <button
+                  type="button"
+                  onClick={() => setView("contact")}
+                  aria-pressed={view === "contact"}
+                  className={panelTabClass(view === "contact")}
+                >
+                  Contact
+                </button>
+              </nav>
 
               <button
                 type="button"

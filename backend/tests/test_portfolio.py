@@ -110,6 +110,39 @@ class SearchTests(unittest.TestCase):
                 self.assertNotIn("DropSync", notes)
         self.assertNotIn("Ahmed Saeed", search("Can you build a website for my team?"))
 
+    def test_browsing_is_distinct_from_a_brief(self):
+        for question in ("Where should I start?", "Where do I start?", "Just browsing"):
+            scoped, _ = main.prepare_run([{"role": "user", "content": question}])
+            self.assertIn("This is a browsing request", scoped.instructions)
+            facts = search(question)
+            self.assertLess(facts.index("DropSync"), facts.index("Stockroom"))
+        history = [{"role": "user", "content": "I'm interested in warehouse inventory"}]
+        self.assertTrue(search("Where should I start?", history).splitlines()[1].startswith("Stockroom"))
+        for question in ("I need a website", "I have a project", "I need a quote"):
+            self.assertNotIn("Portfolio tour.", search(question))
+
+    def test_project_handoff(self):
+        for message in ("I have a project", "We need a website for our family fragrance store",
+                        "I'll share the requirements", "Can I get a quote?"):
+            scoped, _ = main.prepare_run([{"role": "user", "content": message}])
+            self.assertIn("Never collect a brief in chat", scoped.instructions)
+            self.assertIn("reach Ahmed directly through Contact", scoped.instructions)
+            self.assertNotIn("Ask one follow-up", scoped.instructions)
+
+    def test_optional_clarification_limit(self):
+        thread = [{"role": "user", "content": "I need a website"}]
+        first, _ = main.prepare_run(thread)
+        self.assertIn("ONE short, optional question", first.instructions)
+        thread.extend([{"role": "assistant", "content": "What kind of site?"},
+                       {"role": "user", "content": "For my business"}])
+        second, _ = main.prepare_run(thread)
+        self.assertIn("One question already asked", second.instructions)
+        thread.extend([{"role": "assistant", "content": "Is it an online store?"},
+                       {"role": "user", "content": "Yes"}])
+        last, _ = main.prepare_run(thread)
+        self.assertIn("No more project questions", last.instructions)
+        self.assertNotIn("No more project questions", first.instructions)
+
     def test_no_leakage(self):
         self.assertFalse(search("hello"))
         self.assertFalse(search("../../.env"))

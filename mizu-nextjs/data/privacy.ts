@@ -2,8 +2,8 @@ export const privacyCopy = {
   title: "Privacy policy",
   label: "Your information, explained.",
   introduction: "What I collect, why I use it, and the choices you have when you visit MIZU or talk to Nami.",
-  updated: "12 November 2026",
-  updatedDate: "2026-11-12",
+  updated: "22 December 2026",
+  updatedDate: "2026-12-22",
   index: "On this page",
   summaryTitle: "The essentials",
   summary: [
@@ -46,12 +46,13 @@ export const privacySections = [
     id: "nami",
     title: "Talking to Nami",
     paragraphs: [
+      "When you send a message, Cloudflare Turnstile checks your browser for signs of automated traffic. The chat service verifies the result before contacting Gemini. Turnstile receives browser and network signals. We do not send your chat text to Turnstile.",
       "Nami is an AI assistant, not a person. When you send a message, my chat service passes it and the current conversation context to Google Gemini. A separate AI check reviews your latest message for misuse before Nami answers. AI replies can be inaccurate; project commitments, quotes and agreements come from a person at MIZU.",
       "The chat interface holds your conversation in memory while it is open. It does not save a conversation history in cookies or browser storage, and my chat application does not write a persistent transcript database. Reloading the page clears the chat interface; it does not delete information already processed by service providers or recorded in diagnostic logs.",
       "Nami currently uses the unpaid Gemini API. Under Google's unpaid-service terms, inputs and generated replies may be used to provide, improve and develop Google's products and machine learning technologies. Human reviewers may read and process that content. Google's terms include regional exceptions and separate conditions for paid services; the linked terms explain those details.",
       "Keep chat to general questions about me. Do not submit personal information, names or contact details, passwords, payment details, identity documents or confidential client material. If you want to discuss a private brief or share your contact details, email me instead. You can use the website without using Nami.",
     ],
-    links: [{ label: "Google Gemini API data-use terms", href: "https://ai.google.dev/gemini-api/terms" }],
+    links: [{ label: "Cloudflare Turnstile Privacy Addendum", href: "https://www.cloudflare.com/turnstile-privacy-policy/" }, { label: "Google Gemini API data-use terms", href: "https://ai.google.dev/gemini-api/terms" }],
   },
   {
     id: "sharing",

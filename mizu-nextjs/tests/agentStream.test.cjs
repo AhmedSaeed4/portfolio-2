@@ -11,7 +11,7 @@ function client(fetch) {
   vm.runInNewContext(js, context);
   return context.exports;
 }
-const options = () => ({ message: 'Hello', history: [], onActivity() {}, onDelta() {}, onDeltaReset() {} });
+const options = () => ({ token: 'one-use', message: 'Hello', history: [], onActivity() {}, onDelta() {}, onDeltaReset() {} });
 const response = chunks => new Response(new ReadableStream({ start(controller) {
   for (const chunk of chunks) controller.enqueue(new TextEncoder().encode(chunk));
   controller.close();
@@ -108,4 +108,13 @@ test('long histories and invalid old messages stay within the server budget', as
   assert.ok(sent.history.length <= 20);
   assert.ok(sent.history.reduce((sum, item) => sum + item.content.length, sent.message.length) <= 12000);
   assert.equal(sent.history[0].role, 'user');
+});
+
+test('verification token stays out of conversation history', async () => {
+  const api = client(async (_, init) => {
+    assert.equal(init.headers['X-Turnstile-Token'], 'one-use');
+    assert.equal(init.body.includes('one-use'), false);
+    return response([final]);
+  });
+  assert.equal(await api.streamAgentChat(options()), 'ok');
 });
