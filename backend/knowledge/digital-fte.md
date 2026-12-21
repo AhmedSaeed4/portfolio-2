@@ -12,7 +12,7 @@ It is separate from Atlas, which is the tool used to visualise its architecture.
 - Workflow map: https://atlas-app-3el.pages.dev/workspace?view=MUwNPd2D-ryo2dWUP3a0cw
 
 The map is a read-only Atlas viewer of TechFlow, verified with 36 components
-and 81 connections. The same map illustrates Atlas on its project page.
+and 81 connections. Atlas also has a separate map of its own architecture.
 It is not a live customer-support endpoint. No public support-app URL is supplied.
 
 ## What it does

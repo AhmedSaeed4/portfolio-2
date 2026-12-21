@@ -28,5 +28,6 @@ export const homeContent = {
     { title: "Desktop & Android apps", description: "Focused applications for Windows and Android, built around your workflow." },
     { title: "Product & interface design", description: "Clear layouts, thoughtful interactions and interfaces that work across screens." },
     { title: "Technical consultation", description: "Help choosing the approach, defining the scope or reviewing an existing product." },
+    { title: "Interactive 3D websites", description: "I build websites around 3D objects and add interactive scenes to existing sites so visitors can rotate and explore your products." },
   ],
 } as const;

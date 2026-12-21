@@ -68,7 +68,7 @@ const ASSISTANT_NAME = "Nami";
 
 const GREETING = AGENT_ENABLED
   ? "Hey — I'm Nami, MIZU's AI assistant. Anything catch your eye?"
-  : "Nami is temporarily unavailable. You can still browse MIZU’s work or use the Contact tab to get in touch with the developer about your project.";
+  : "Nami is temporarily unavailable. You can still browse MIZU’s work or use the Contact tab to get in touch with Ahmed about your project.";
 
 const SUGGESTIONS = [
   "Where should I start?",

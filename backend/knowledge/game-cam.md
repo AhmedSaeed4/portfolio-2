@@ -1,11 +1,3 @@
-<!--
-  MIZU assistant knowledge file — loaded whole when the get_project_details
-  tool is called with project="game-cam".
-  Client-facing answers should describe what the product IS and can do —
-  never volunteer build history or internal process. Reply in short
-  plain-text prose, never raw markdown dumps.
--->
-
 # Game cam — Technical Reference
 
 > Name note: Game cam was formerly released as "Camera Navigator CHAIN" —

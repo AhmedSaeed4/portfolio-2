@@ -1,14 +1,6 @@
-<!--
-  MIZU assistant knowledge file — loaded whole when the get_project_details
-  tool is called with project="dropsync".
-  Client-facing answers should describe what the product IS and can do —
-  never volunteer build history or internal process. Reply in short
-  plain-text prose, never raw markdown dumps.
--->
-
 # DropSync
 
-A secure, temporary file-sharing and collaboration app. Drop files, text, drawings, or start a live call on one device and pick them up on another — or collaborate with others in shared, encrypted workspaces. Everything is ephemeral by design: drops expire on a schedule you choose, and files are encrypted in the browser before they ever leave your device.
+A secure, temporary file-sharing and collaboration app. Drop files, text, drawings, or start a live call on one device and pick them up on another — or collaborate with others in shared, encrypted workspaces. Everything is ephemeral by design: drops expire on a schedule you choose, and files under 10 MB are encrypted in the browser. Larger files (10 MB and above) use HTTPS in transit and are stored unencrypted.
 
 **Live app:** [drag-drop-app.vercel.app](https://drag-drop-app.vercel.app) — **AI agent backend:** [AhmedSaeed4/dropsync-agent](https://github.com/AhmedSaeed4/dropsync-agent)
 

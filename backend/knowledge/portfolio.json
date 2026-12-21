@@ -1,0 +1,245 @@
+{
+  "profile": [
+    "I design and build websites, apps and AI agents. Mizu is the name I give that work.",
+    "I started in visual design and motion in 2023. Even now, when I’m writing code, I care just as much about how something looks and feels as how it works.",
+    "I take websites, desktop tools and mobile apps from the first sketch to launch.",
+    "I use MCP to connect AI agents to tools so they can check stock or route support requests.",
+    "As a forward-deployed engineer, I work alongside teams to build software around their daily routines.",
+    "Before I wrote code, I worked with composition, timing and movement. For around three years, beginning in 2023, my work spanned visual design, motion graphics, 2D and 3D animation, compositing, VFX and clothing design.",
+    "In 2024, I started building websites by hand. Writing the code myself taught me how an interface comes together, how to work through problems, and how to turn a visual idea into something people can actually use.",
+    "Today, I bring those disciplines together. The eye of a designer, the experience of a developer, and a deliberate approach to the tools that help me build.",
+    "Agents are part of my process. I use them to explore ideas, write code and work through complex tasks. My experience guides the brief, the architecture and the decisions along the way. Every result still needs a considered eye and a working understanding of what’s being built.",
+    "Understand what a project needs to say and do before deciding how it should look.",
+    "Use motion to guide attention, explain a change, or give an interaction its character.",
+    "Give the code, the small screens and the everyday interactions the same attention as the first impression."
+  ],
+  "skills": [
+    "Design & motion - Visual design, Motion graphics, 2D & 3D animation, Composition & typography, Compositing & VFX",
+    "Web development - Next.js & React, TypeScript & JavaScript, HTML & CSS, APIs & real-time features",
+    "AI & backend - Python & FastAPI, OpenAI Agents SDK, Agent frameworks & workflows, Integrations & automation",
+    "Desktop & mobile - Kotlin & Android, Python & PyQt6, Desktop applications, Voice & transcription tools",
+    "Tools & workflow - Claude Code, Codex, Git & GitHub",
+    "Deployment - Docker & Docker Compose, Kubernetes & Helm, Vercel, Cloudflare"
+  ],
+  "services": [
+    "Websites & web applications - Business websites and custom web tools, designed and built for the people using them.",
+    "E-commerce - Online stores with product browsing, checkout and payment integration.",
+    "AI-powered SaaS - AI-powered web products with accounts, dashboards and subscription billing.",
+    "AI agents & automation - Assistants and workflows that connect your tools and handle routine tasks.",
+    "Desktop & Android apps - Focused applications for Windows and Android, built around your workflow.",
+    "Product & interface design - Clear layouts, thoughtful interactions and interfaces that work across screens.",
+    "Technical consultation - Help choosing the approach, defining the scope or reviewing an existing product.",
+    "Interactive 3D websites - I build websites around 3D objects and add interactive scenes to existing sites so visitors can rotate and explore your products."
+  ],
+  "contact": [
+    "mizuedit3@gmail.com",
+    "GitHub https://github.com/AhmedSaeed4",
+    "LinkedIn https://www.linkedin.com/in/ahmed-saeed-0278a12b5/",
+    "X (Twitter) https://x.com/AhmedSaeed27238"
+  ],
+  "plans": [
+    "Standard. €4,999/month. Great for small agencies with a lighter flow of projects.. Shared capacity. One project at a time. Work directly with me. Unlimited requests. Dedicated communication channel",
+    "Extended. €9,999/month. Great for agencies handling multiple projects at once.. Dedicated capacity. Capacity for larger projects. Work directly with me. Unlimited requests. Dedicated communication channel",
+    "Need something shaped differently — lighter, heavier, project-based retainer? Tell me your workload and I’ll shape the engagement around it."
+  ],
+  "privacy": [
+    "MIZU is my brand as an independent developer based in Pakistan, responsible for how information is used on this portfolio website and in enquiries sent to me. This policy covers browsing the site, using Nami, my AI assistant, and contacting me about my services.",
+    "Projects shown in my portfolio may have their own websites, apps and privacy policies. This policy does not describe how those separate products handle information.",
+    "When you chat with Nami, I receive the messages you submit and the earlier messages in the current conversation. That can include your name, contact details or project information if you choose to type them.",
+    "When you email me, I receive your email address, the name shown by your email account, your message and any attachments. My contact links open Gmail, and my quote form passes the selected project details and any notes to Gmail to prepare a draft. Google receives those details when you open the draft; MIZU receives the email only after you send it. Gmail's own privacy policy applies to its service.",
+    "Requests to the site and chat service include technical information such as your IP address. My servers and infrastructure providers may record request times, requested URLs, browser information, response status and diagnostic or security events. The chat service uses your IP address and request timestamps to limit repeated requests and prevent abuse.",
+    "I use information to deliver the website, answer your questions, discuss your brief, prepare estimates and communicate about potential or ongoing work. Technical information helps me keep the service available, investigate errors and protect it from misuse.",
+    "Where data protection law requires a lawful basis, these purposes may involve taking steps at your request before a contract, performing a contract, my legitimate interests in responding to enquiries and running a secure service, or meeting legal obligations. Where a use requires consent, I will ask for it separately. Simply visiting this page does not give consent to unrelated uses.",
+    "Nami is an AI assistant, not a person. When you send a message, my chat service passes it and the current conversation context to Google Gemini. A separate AI check reviews your latest message for misuse before Nami answers. AI replies can be inaccurate; project commitments, quotes and agreements come from a person at MIZU.",
+    "The chat interface holds your conversation in memory while it is open. It does not save a conversation history in cookies or browser storage, and my chat application does not write a persistent transcript database. Reloading the page clears the chat interface; it does not delete information already processed by service providers or recorded in diagnostic logs.",
+    "Nami currently uses the unpaid Gemini API. Under Google's unpaid-service terms, inputs and generated replies may be used to provide, improve and develop Google's products and machine learning technologies. Human reviewers may read and process that content. Google's terms include regional exceptions and separate conditions for paid services; the linked terms explain those details.",
+    "Keep chat to general questions about me. Do not submit personal information, names or contact details, passwords, payment details, identity documents or confidential client material. If you want to discuss a private brief or share your contact details, email me instead. You can use the website without using Nami.",
+    "Cloudflare hosts the website frontend and processes requests needed to deliver its pages and assets. Vercel hosts Nami's backend, which receives chat messages, conversation context and request information before calling Google Gemini. Google processes chat content to check for misuse and generate replies. My email providers process communications sent to me.",
+    "Cloudflare and Vercel may process technical information and operational logs to deliver and secure their services. Operational and AI diagnostic services may also process error or execution records, which can include message-related information. I do not sell your personal information or share it for targeted advertising.",
+    "Information may also be disclosed when necessary to comply with a legal obligation, respond to a valid legal request or protect the rights and security of MIZU and its visitors. Service providers may process information in countries other than your own, under their applicable terms and data-protection arrangements.",
+    "The current website does not use advertising cookies, analytics trackers or a persistent browser chat history. Interface state, including the chat conversation and menu choices, is kept in memory. Infrastructure providers may use technical mechanisms needed to deliver and secure their services.",
+    "Links to social platforms, project sites and other external services take you to services with their own privacy and cookie policies. If I introduce optional analytics or other tracking, I will update this policy and provide any choices required by applicable law.",
+    "The chat application processes conversation content for the current request rather than storing a permanent chat archive. Rate-limit timestamps are evaluated over rolling one-minute and one-hour windows. Application rate-limit records are eligible for cleanup after one hour of inactivity and are removed when new requests are processed or the process restarts. Active-request slots are released when a request ends or become eligible for cleanup after 55 seconds. Hosting firewall counters and logs follow the provider’s configuration. These windows are not a guarantee that infrastructure logs are deleted after an hour.",
+    "Enquiries and project correspondence may be retained for follow-up, delivering work, record keeping and resolving disputes. The relevant period depends on whether an enquiry becomes a project, the information involved and applicable legal obligations. Cloudflare and Vercel logs follow the applicable service plan and configuration; email and Google Gemini records follow their respective settings and terms. These provider records are separate from the chat interface and may remain after you reload or leave the site. Contact me for information about a particular record or to request deletion where available.",
+    "You can browse without an account, choose not to use the chat, and decide what information to include in an enquiry. Depending on the law that applies to you, you may have rights to access, correct or delete personal information, restrict or object to processing, receive a portable copy, or withdraw consent where processing relies on it. Some requests are subject to exceptions, including information I must keep by law.",
+    "Send privacy requests to the contact address below. I may need proportionate information to verify your identity and locate the relevant records. I will respond within the period required by applicable law. You may also have the right to complain to your local data protection authority.",
+    "I use access controls and service safeguards to protect information, including limits on chat requests and checks for misuse. No internet service is completely secure, so please avoid sending unnecessary sensitive information.",
+    "My services and AI assistant are intended for adults enquiring about professional services. If you believe a child has shared personal information with me, contact me so I can investigate and address it.",
+    "I may update this policy when the website, my providers or my information practices change. The date at the top identifies the latest version. I will provide additional notice where required for a material change."
+  ],
+  "projects": [
+    {
+      "slug": "dropsync",
+      "name": "DropSync",
+      "blurb": "Encrypted, ephemeral file sharing with workspaces and live calls",
+      "year": "2026",
+      "category": "Website",
+      "overview": [
+        "DropSync is a secure, temporary file-sharing and collaboration app I designed and built end to end. Drop files, text notes, voice memos and drawings into an encrypted space, then pick them up on any other device — or work together in shared workspaces. Everything in it is ephemeral by design: every drop carries an expiry you choose, from an hour to a full day, and when it's gone, it's gone.",
+        "Privacy is the product, not a feature. Text, files and drawings are encrypted in your browser with AES-256 before they ever leave your device, and they're only decrypted on the devices meant to see them — the server passes along ciphertext it can't read. Workspaces share a single encryption key that travels by six-character invite code, so bringing someone into a team's space is as simple as typing it in.",
+        "Collaboration runs deep: an encrypted group chat with quote-replies, @mentions and read receipts; live calls for up to four people with screen sharing; reminders, locked and pinned drops; drag-and-drop organization with categories, bulk moves and a 30-second undo on every delete. Two layouts and three themes keep it feeling like yours, and everything syncs across devices in real time.",
+        "I built the AI inside it too. DropSync's assistant can search your drops, create and organize them on request, and answer questions about how the app works — with password-protected drops walled off behind a three-layer defense, and every request verified server-side so the model only ever acts as you."
+      ],
+      "github": "https://github.com/AhmedSaeed4/dropsync",
+      "liveUrl": "https://drag-drop-app.vercel.app/",
+      "map": "https://atlas-app-3el.pages.dev/workspace?view=HGhkg6k7wPCi820ZsDij9g",
+      "build": "Privacy shaped the architecture. Drops are encrypted in the browser before upload, while shared workspaces sync across devices. The assistant verifies requests on the server and keeps password-protected content behind separate checks.",
+      "features": [
+        "Share, then disappear - Files, notes, voice memos and drawings carry an expiry you choose. Browser encryption protects them before they leave your device.",
+        "A shared workspace - Bring a team together with an invite code. Group chat, live calls and screen sharing keep the conversation alongside the work.",
+        "An assistant that acts - Find, create and organise drops through conversation, with server-side verification and separate protection for locked content."
+      ]
+    },
+    {
+      "slug": "game-cam",
+      "name": "Game cam",
+      "aliases": [
+        "Camera Navigator CHAIN"
+      ],
+      "blurb": "Game-style camera control recorded as clean, editable keyframes",
+      "year": "2026",
+      "category": "Experiential",
+      "overview": [
+        "Game cam is an After Effects plugin I built that puts game-style camera control into motion design. Press WASD to fly through a 3D scene, drag the mouse to look around, and the flight is recorded as real keyframes on the timeline — ready to retime, offset and polish like any other animation. First-person camera moves become as intuitive as playing a game.",
+        "Under the hood it's a genuine real-time system: a C++ plugin runs inside After Effects at the application's refresh rate and talks to a control panel over a shared-memory channel, so movement and mouse-look land with sub-microsecond latency instead of the lag of the scripting route. While you fly, the viewport drops to draft resolution to keep frame rates high, then restores the moment you stop.",
+        "The output is deliberately clean. Camera moves are written to a parented chain of YAW and PITCH layers, so every motion stays independently editable — change speeds, retime keyframes, or chain a new move on top without breaking what came before. Whole flight segments undo in a single step, and auto-key mode records continuously while you steer."
+      ],
+      "liveUrl": "https://game-cam-six.vercel.app/",
+      "build": "A native C++ plugin connects to the control panel through shared memory. Camera movement is recorded onto separate yaw and pitch layers, keeping the resulting keyframes editable inside After Effects.",
+      "features": [
+        "Fly through the scene - WASD movement and mouse-look make camera positioning feel familiar. Steer a first-person flight directly inside After Effects.",
+        "Keep the keyframes - Your flight becomes editable animation. Separate yaw and pitch layers let you retime and refine each movement.",
+        "Built for real time - A native C++ plugin and shared-memory control panel keep input responsive. Draft resolution helps the viewport keep up while you move."
+      ]
+    },
+    {
+      "slug": "atlas",
+      "name": "Atlas",
+      "blurb": "Turn repository evidence into an editable map of how your software fits together",
+      "year": "2026",
+      "category": "Website",
+      "overview": [
+        "Atlas makes software architecture easier to understand. I designed and built a browser-based workspace that turns repository evidence into an interactive map of components and their relationships, whether the project is a website, backend, mobile app, desktop tool, library or mixed system.",
+        "Start with the coding agent already working in your repository: Atlas supplies a prompt for creating an evidence-grounded architecture file, which you import into the workspace. Atlas itself has no AI service and does not upload your source repository files. The map describes the software you already built; Atlas is the tool for exploring and refining that description.",
+        "Pan, zoom and filter the map, inspect component details and source evidence, then edit nodes, connections and layout with undo and redo. A dependency-step timeline offers another way to follow the system. Export JSON for a reusable backup, or SVG and PNG for documentation and presentations.",
+        "Local mode keeps maps in your browser without an account. Optional Google sign-in and Firestore workspaces add cloud storage and owner-controlled live sharing, while snapshot links let people explore independent copies. Built with HTML, CSS and JavaScript modules, Atlas pairs a dark and light interface with a focused visual language for complex systems."
+      ],
+      "github": "https://github.com/AhmedSaeed4/atlas",
+      "liveUrl": "https://atlas-app-3el.pages.dev/",
+      "map": "https://atlas-app-3el.pages.dev/workspace?view=E5EJc4rdlb_8ONaALbOvNA",
+      "build": "The workspace runs on HTML, CSS and JavaScript modules. Local maps stay in browser storage; optional Google sign-in and Firestore provide cloud workspaces and owner-controlled sharing. Atlas imports architecture evidence without uploading source repository files.",
+      "features": [
+        "Evidence becomes a map - Use the coding agent already in your repository to create architecture JSON. Import it to see components, dependencies and source evidence together.",
+        "Explore and refine - Pan, filter and inspect a system, switch to dependency-step Timeline view, then edit the map with undo and redo. Export JSON, SVG or PNG.",
+        "Choose how to share - Work locally without an account, share an independent snapshot, or use optional cloud workspaces with owner-controlled read-only live links."
+      ]
+    },
+    {
+      "slug": "warda",
+      "name": "Warda",
+      "aliases": [
+        "Wardah",
+        "Ustadhah Wardah"
+      ],
+      "blurb": "A welcoming home for Quran learning, with student stories and a bilingual AI assistant",
+      "year": "2026",
+      "category": "Website",
+      "overview": [
+        "Warda is the online home of Wardah, a professional Quran and Tajweed teacher. I created a calm, welcoming website that introduces her teaching approach, explains the learning tracks and helps prospective students book a class through WhatsApp. An emerald palette, considered typography and subtle motion give the studio a clear, personal identity in both light and dark themes.",
+        "The experience brings lessons, common questions and student stories together. Students can sign in with Google to share a review, see it appear live on the Wall of Love, and manage their own stories from a protected profile page. Firebase Authentication and Firestore support the experience behind the scenes.",
+        "A purpose-built AI assistant answers course and scheduling questions in English or Roman Urdu. It keeps the conversation focused on the studio, directs booking and pricing enquiries to Wardah, and leaves religious rulings to the teacher herself. The website and assistant were built with Next.js, React, Firebase and a Python API using the OpenAI Agents SDK."
+      ],
+      "build": "Next.js and React power the website, with Firebase Authentication and Firestore behind student profiles and live reviews. A separate Python assistant answers studio questions in English and Roman Urdu, leaving teaching and religious guidance to Wardah.",
+      "features": [
+        "A welcoming introduction - A considered emerald identity brings Wardah’s Quran and Tajweed teaching approach, learning tracks and common questions into one place.",
+        "Stories from students - Google sign-in lets students publish and manage their reviews. Live updates bring their experiences together on the Wall of Love.",
+        "A clearer path to a class - An English and Roman Urdu assistant answers studio questions and directs booking enquiries to Wardah through WhatsApp."
+      ]
+    },
+    {
+      "slug": "promptly",
+      "name": "Promptly",
+      "blurb": "Speak a thought. Turn it into clean text in the window you're already using",
+      "year": "2026",
+      "category": "Desktop App",
+      "overview": [
+        "Promptly is a Windows desktop app that turns your voice into text wherever you work. Press a global hotkey, speak, then press it again: your words are transcribed and pasted into the active terminal, editor, browser or chat app. It lives quietly in the system tray, with a compact, draggable overlay that shows when it is recording, transcribing or done.",
+        "Optional AI polish removes filler words and cleans up grammar and punctuation while preserving your meaning and language. A personal word list helps it recognise names, brands and technical terms. You can choose between two overlay designs, change the hotkey, control automatic pasting and have the app start with Windows.",
+        "Built with Python and PyQt6, Promptly records audio and transcribes it through Groq's Whisper API in a background thread so the interface stays responsive. Native Windows hotkeys and paste controls connect it to the apps you already use. The desktop release is packaged as a portable executable, with first-launch settings for your own API key."
+      ],
+      "github": "https://github.com/AhmedSaeed4/promptly",
+      "map": "https://atlas-app-3el.pages.dev/workspace?view=gp5c3MQhQIdFrRAP6m_APg",
+      "build": "Python and PyQt6 handle the tray app and recording overlay. Background workers send audio to Groq’s Whisper API, while native Windows hotkeys and paste controls connect the result to the active application.",
+      "features": [
+        "Speak where you work - A global hotkey starts and stops recording. Transcribed words can be pasted straight into your active editor, terminal, browser or chat.",
+        "Make the words yours - Optional AI polish cleans up filler words and punctuation. A personal word list helps recognise names and technical terms.",
+        "Quietly within reach - A system-tray app and compact draggable overlay show recording progress without taking over the desktop. Uses your own Groq API key."
+      ]
+    },
+    {
+      "slug": "promptly-mobile",
+      "name": "Promptly Mobile",
+      "blurb": "Voice-to-text from a floating button, ready to paste anywhere on Android",
+      "year": "2026",
+      "category": "Mobile App",
+      "overview": [
+        "Promptly Mobile brings the same speak-to-text workflow to Android. A small floating button stays within reach over the app you're using: tap to record, tap again to stop, then paste the finished text from your clipboard. Colour changes communicate recording, transcription and a saved recording waiting for a connection.",
+        "The app includes optional AI text polish and a personal word list, plus quick settings buttons for recording and showing the floating control. Drag the bubble to dismiss it when you're finished. When the bubble is hidden, the app sleeps until you need it again.",
+        "Built for Android 8.0 and later, it uses Groq's Whisper transcription with your own API key. Temporary connection failures trigger automatic retries, and an unfinished recording can be kept for another attempt. Unlike the desktop app, Android copies the result to the clipboard for you to paste yourself."
+      ],
+      "github": "https://github.com/AhmedSaeed4/promptly-mobile",
+      "liveUrl": "https://github.com/AhmedSaeed4/promptly-mobile/releases",
+      "map": "https://atlas-app-3el.pages.dev/workspace?view=kmsUhHqRbSfWjdS8mv8cog",
+      "build": "Built for Android 8.0 and later, the app sends audio to Groq’s Whisper API with the user’s own key. It retries temporary connection failures and copies finished text to the clipboard for manual pasting.",
+      "features": [
+        "One floating button - Record over the Android app you are already using. Colour changes show recording, transcription and a recording waiting for a connection.",
+        "Ready for your clipboard - Whisper transcription and optional text polish turn speech into clean text. Copy the result, then paste it wherever you need it.",
+        "Built around mobile - Quick settings tiles, a dismissible bubble and retries for connection failures keep the workflow convenient. Uses your own Groq API key."
+      ]
+    },
+    {
+      "slug": "digital-fte",
+      "name": "TechFlow",
+      "aliases": [
+        "CRM Digital FTE",
+        "CRM-Digital-FTE",
+        "TechFlow Customer Success Digital FTE",
+        "Digital FTE"
+      ],
+      "blurb": "A Digital FTE for customer support across email, WhatsApp and web, with a shared CRM and specialist AI agents",
+      "year": "2026",
+      "category": "Digital FTE",
+      "overview": [
+        "TechFlow is a customer-success Digital FTE: an AI support system that brings Gmail, WhatsApp and a web form into one workflow. A shared CRM keeps the customer’s history alongside each ticket, while specialist agents triage requests, answer product questions and hand off cases that need human attention.",
+        "The agent layer uses the OpenAI Agents SDK with separate triage, support and escalation agents. Input and output checks combine a keyword fast path with model-based review. Knowledge-base lookup, ticket operations and channel-specific response formatting help the system handle enquiries in context.",
+        "FastAPI accepts requests, PostgreSQL stores customer and ticket records, and Kafka carries events to a separate message-processing worker. If Kafka is unavailable, database polling offers an alternative intake path. Gmail and Twilio WhatsApp integrations connect the support workflow to the customer’s channel.",
+        "The project includes a Next.js support form, Docker builds, Kubernetes manifests and a documented Minikube deployment, plus pytest and Locust checks. API and worker workloads have separate scaling configurations. The repository documents local setup and the provider credentials needed to run the system; the architecture example is available through Atlas."
+      ],
+      "github": "https://github.com/AhmedSaeed4/CRM-Digital-FTE/",
+      "map": "https://atlas-app-3el.pages.dev/workspace?view=MUwNPd2D-ryo2dWUP3a0cw",
+      "build": "FastAPI and PostgreSQL connect customer intake to a separate agent worker. Kafka carries events, with database polling as a fallback. The OpenAI Agents SDK handles specialist handoffs, while Docker and Kubernetes manifests define the deployment and separate API/worker scaling.",
+      "features": [
+        "Three channels, one history - Gmail, WhatsApp and web-form enquiries share customer and ticket records, giving support the context to continue a conversation across channels.",
+        "Specialists with clear roles - Triage routes requests to support or escalation. Knowledge-base tools and ticket operations help the agents respond, while escalation records cases for human attention.",
+        "A resilient processing pipeline - Separate workers process queued requests. Database polling provides an alternative when Kafka is unavailable, and API and worker scaling are configured independently."
+      ]
+    },
+    {
+      "slug": "stockroom",
+      "name": "Stockroom",
+      "blurb": "An inventory app for Claude and ChatGPT that shows what can ship today and what’s still on the way.",
+      "year": "2026",
+      "category": "MCP App",
+      "overview": [
+        "A delivery due tomorrow can’t fill an order today. I built Stockroom so a warehouse team can ask about an order in chat and see which items are ready to leave the warehouse."
+      ],
+      "github": "https://github.com/AhmedSaeed4/learn-mcp/tree/main/step-21-capstone-mcp-app",
+      "build": "I built the MCP server on Cloudflare Workers and connected it to PostgreSQL. I used sample warehouse data to test how the app distinguishes available stock from incoming deliveries.",
+      "features": [
+        "Check stock in chat - Ask about a product in Claude or ChatGPT and review the inventory without leaving the conversation.",
+        "See what’s available - Compare quantities across products to spot which items might hold up an order.",
+        "Plan around deliveries - Incoming units appear separately so the team can see what still needs to arrive."
+      ]
+    }
+  ]
+}
