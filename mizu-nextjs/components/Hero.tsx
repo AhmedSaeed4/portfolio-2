@@ -416,12 +416,16 @@ export default function Hero({ compact = false }: { compact?: boolean }) {
           type="button"
           aria-controls="mobile-menu"
           aria-expanded={menus.navOpen}
-          onClick={menus.openNav}
+          aria-label={menus.navOpen ? "Close" : "Menu"}
+          onClick={menus.navOpen ? menus.closeNav : menus.openNav}
           className="masthead-menu-trigger min-[1025px]:hidden min-h-[44px] -mr-2 -my-2 px-2 py-2 text-[12px] font-medium uppercase tracking-[0.05em] text-brand-ink"
         >
           <span className={styles.slotClip}>
             <span className={`${styles.slotSlide} inline-block`} style={{ "--intro-delay": "140ms" } as CSSProperties}>
-              Menu <span aria-hidden="true" className="ml-1">[=]</span>
+              <span className="masthead-menu-labels" aria-hidden="true">
+                <span>Menu <span className="ml-1">[=]</span></span>
+                <span>Close <span className="ml-1">[&times;]</span></span>
+              </span>
             </span>
           </span>
         </button>

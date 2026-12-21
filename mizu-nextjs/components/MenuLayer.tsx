@@ -149,7 +149,10 @@ export default function MenuLayer({ children }: { children: ReactNode }) {
       style.top = prev.top;
       style.width = prev.width;
       style.overflow = prev.overflow;
-      if (lockedPathRef.current === pathnameRef.current) window.scrollTo(0, scrollY);
+      if (lockedPathRef.current === pathnameRef.current) {
+        // Bypass html's smooth scrolling when releasing the fixed body.
+        window.scrollTo({ top: scrollY, left: 0, behavior: "instant" });
+      }
     };
     // pathname is read through pathnameRef — the lock must survive the
     // route change that closes it, not re-run per navigation
