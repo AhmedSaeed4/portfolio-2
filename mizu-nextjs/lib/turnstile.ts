@@ -12,6 +12,11 @@ type Turnstile = {
     "expired-callback": () => void;
     "response-field": boolean;
     retry: "never";
+    appearance: "interaction-only";
+    theme: "dark";
+    size: "normal" | "compact";
+    "before-interactive-callback": () => void;
+    "timeout-callback": () => void;
   }): string;
   remove(id: string): void;
 };
@@ -27,7 +32,7 @@ function loadScript(): Promise<Turnstile> {
       script.remove();
       reject(new Error("Chat verification unavailable"));
     };
-    const timer = setTimeout(fail, 10000);
+    const timer = setTimeout(fail, 20000);
     script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
     script.async = true;
     script.onerror = fail;
@@ -44,14 +49,18 @@ function loadScript(): Promise<Turnstile> {
   return loading;
 }
 
-// Both widgets are invisible by configuration. Render only when sending,
-// and discard the instance immediately so a token is never reused.
-export async function chatToken(signal: AbortSignal): Promise<string> {
-  signal.throwIfAborted();
+// Warm the script when the visitor opens chat. Never pre-issue a token.
+export function prepareVerification() {
+  void loadScript().catch(() => {
+    // Sending will start a new load if this one failed.
+  });
+}
+
+export async function chatToken(signal: AbortSignal, host: HTMLElement | null): Promise<string> {
+  if (!host?.isConnected) throw new Error("Chat verification unavailable");
+  if (signal.aborted) throw signal.reason;
   const api = await loadScript();
-  signal.throwIfAborted();
-  const host = document.createElement("div");
-  document.body.appendChild(host);
+  if (signal.aborted) throw signal.reason;
   let id: string | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let cancel: () => void = () => {};
@@ -59,9 +68,17 @@ export async function chatToken(signal: AbortSignal): Promise<string> {
     return await new Promise<string>((resolve, reject) => {
       cancel = () => reject(new Error("Chat verification failed"));
       signal.addEventListener("abort", cancel, { once: true });
-      timer = setTimeout(cancel, 12000);
+      timer = setTimeout(cancel, 30000);
       id = api.render(host, {
         sitekey: SITE_KEY, action: "nami_chat", retry: "never",
+        // Managed widgets can request interaction. Invisible widgets stay silent.
+        appearance: "interaction-only", theme: "dark",
+        size: host.clientWidth < 300 ? "compact" : "normal",
+        "before-interactive-callback": () => {
+          clearTimeout(timer);
+          timer = setTimeout(cancel, 120000);
+        },
+        "timeout-callback": cancel,
         "response-field": false,
         callback: token => token ? resolve(token) : cancel(),
         "error-callback": code => {
@@ -77,6 +94,6 @@ export async function chatToken(signal: AbortSignal): Promise<string> {
     clearTimeout(timer);
     signal.removeEventListener("abort", cancel);
     if (id !== undefined) api.remove(id);
-    host.remove();
+    host.replaceChildren();
   }
 }

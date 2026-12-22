@@ -89,17 +89,17 @@ export function verifiedSender(signal: AbortSignal, getToken: (signal: AbortSign
   let retried = false;
   return async (send: (token: string) => Promise<string>): Promise<string> => {
     for (;;) {
-      signal.throwIfAborted();
+      if (signal.aborted) throw signal.reason;
       try {
         const token = await getToken(signal).catch(() => { throw new VerificationError("browser"); });
-        signal.throwIfAborted();
+        if (signal.aborted) throw signal.reason;
         return await send(token);
       } catch (error) {
-        signal.throwIfAborted();
+        if (signal.aborted) throw signal.reason;
         if (!(error instanceof VerificationError)) throw error;
         if (retried) throw error;
         retried = true;
-        await new Promise(resolve => setTimeout(resolve, 750));
+        await new Promise(resolve => setTimeout(resolve, 3000));
       }
     }
   };

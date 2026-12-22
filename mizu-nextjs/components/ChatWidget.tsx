@@ -13,7 +13,7 @@ import { DotsIcon } from "@/components/icons";
 import { THUMB_SRC } from "@/components/ProjectThumb";
 import { allWork, type WorkItem } from "@/data/projects";
 import { CONTACT_EMAIL } from "@/data/pricing";
-import { chatToken } from "@/lib/turnstile";
+import { chatToken, prepareVerification } from "@/lib/turnstile";
 import { gmailComposeUrl } from "@/lib/contact";
 import DotSphere, { type SphereMode } from "@/components/DotSphere";
 import {
@@ -60,7 +60,7 @@ import {
    /api/agent as {reply}. History rides along so it sees the whole
    conversation. */
 
-type Msg = { from: "user" | "agent"; text: string; time: string; context?: boolean };
+type Msg = { from: "user" | "agent"; text: string; time: string; context?: boolean; portfolioOnly?: boolean };
 type View = "greet" | "chat" | "contact";
 /* morph geometry stages: pill → circle → bar → open (close reverses) */
 type Stage = "pill" | "circle" | "bar" | "open";
@@ -141,6 +141,26 @@ const PROJECT_LINK_RE = new RegExp(
   `\\b(${[...PROJECT_LINKS.keys()].map(escapeRe).join("|")})\\b`,
   "gi",
 );
+
+// Only public portfolio facts. Never send these exchanges as model history.
+function portfolioHelp(text: string) {
+  const question = text.toLowerCase().trim().replace(/[?!.]+$/, "");
+  if (/^(hi|hello|hey)( nami)?$/.test(question)) {
+    return "Hi! You can explore DropSync and Stockroom here, or use Contact to talk to Ahmed directly.";
+  }
+  if (question === "where should i start") {
+    return "Start with DropSync for file sharing and live calls, or Stockroom for managing inventory in ChatGPT and Claude.";
+  }
+  if (question === "what do you do") {
+    return "We design and build websites, apps and AI agents, including interactive 3D websites. Explore Warda for web design or TechFlow for customer support automation.";
+  }
+  if (question === "i have a project") {
+    return "Use Contact to tell Ahmed what you have in mind. A short description is enough to start.";
+  }
+  const project = PROJECT_LINKS.get(question.replace(/^(what is |tell me about )/, ""));
+  if (project) return project.name + " - " + project.blurb.replace(/[.]$/, "") + ".";
+  return "You can try your message again or reach Ahmed through Contact.";
+}
 
 interface MentionHandlers {
   show: (item: WorkItem, rect: DOMRect) => void;
@@ -412,6 +432,8 @@ export default function ChatWidget() {
      streaming bubble to real message is invisible (same text, same style) */
   const settledRef = useRef<string | null>(null);
   const successfulRef = useRef(false);
+  const portfolioOnlyRef = useRef(false);
+  const verificationRef = useRef<HTMLDivElement>(null);
   const requestRef = useRef<AbortController | null>(null);
   const sendingRef = useRef(false);
   useEffect(() => () => requestRef.current?.abort(), []);
@@ -528,6 +550,7 @@ export default function ChatWidget() {
      straight to the end state, transitions being disabled anyway) */
   const openChat = useCallback(() => {
     if (busy.current || stage !== "pill") return;
+    if (AGENT_ENABLED) prepareVerification();
     setDir("opening");
     if (reducedMotion()) {
       setSeq((s) => s + 1);
@@ -630,7 +653,7 @@ export default function ChatWidget() {
       setMessages((m) => [
         ...m.map((item, index) => index === m.length - 1 && item.from === "user"
           ? { ...item, context: successfulRef.current } : item),
-        { from: "agent", text, time: pendingTimeRef.current, context: successfulRef.current },
+        { from: "agent", text, time: pendingTimeRef.current, context: successfulRef.current, portfolioOnly: portfolioOnlyRef.current },
       ]);
       sendingRef.current = false;
       setThinking(false);
@@ -730,7 +753,13 @@ export default function ChatWidget() {
     setThinking(true);
     pendingTimeRef.current = now();
     smooth.reset();
-    const verified = verifiedSender(controller.signal, chatToken);
+    portfolioOnlyRef.current = false;
+    const verified = verifiedSender(controller.signal, async signal => {
+      setActivity("Verifying browser...");
+      const token = await chatToken(signal, verificationRef.current);
+      setActivity(null);
+      return token;
+    });
     try {
       let reply: string;
       try {
@@ -753,12 +782,13 @@ export default function ChatWidget() {
       smooth.setFull(reply);
     } catch (error) {
       const retryAfter = error instanceof AgentStreamError ? error.retryAfter : null;
+      portfolioOnlyRef.current = error instanceof VerificationError && error.stage === "browser";
       const notice =
         retryAfter !== null
           ? `I need a breather - you've reached the chat limit. Try again in ${formatRetry(retryAfter)}.`
           : error instanceof VerificationError
             ? error.stage === "browser"
-              ? "I couldn't verify this browser. Please refresh the page and try again."
+              ? portfolioHelp(text)
               : "The server couldn't verify your message. Please try again in a moment."
             : `I couldn't finish that reply just now. Please try again shortly, or email ${CONTACT_EMAIL}.`;
       smooth.reset();
@@ -974,7 +1004,7 @@ export default function ChatWidget() {
                   <div key={i} className="mb-4">
                     <p className="text-[13px]">
                       <span className="font-medium text-white">
-                        {m.from === "user" ? "You" : ASSISTANT_NAME}
+                        {m.from === "user" ? "You" : m.portfolioOnly ? "Portfolio guide" : ASSISTANT_NAME}
                       </span>{" "}
                       <span className="text-white/40">{m.time}</span>
                     </p>
@@ -985,6 +1015,11 @@ export default function ChatWidget() {
                     >
                       {withProjectLinks(m.text, mentionApi)}
                     </p>
+                    {m.portfolioOnly && (
+                      <p className="mt-2 text-[13px] text-white/65">
+                        Browser verification failed. Live chat is unavailable.
+                      </p>
+                    )}
                   </div>
                 ))}
 
@@ -1036,6 +1071,8 @@ export default function ChatWidget() {
               </div>
             )}
           </div>
+          {/* Outside the keyed content so opening the panel never remounts a challenge. */}
+          <div ref={verificationRef} className="pointer-events-auto flex shrink-0 justify-center leading-none" />
         </section>
 
         {/* ===== the persistent strip: one icon + one prompt slot ===== */}
