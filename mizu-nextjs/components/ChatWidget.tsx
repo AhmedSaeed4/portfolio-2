@@ -23,6 +23,9 @@ import {
   CHAT_TIMEOUT_MS,
   boundedHistory,
   AgentStreamError,
+  VerificationError,
+  checkVerification,
+  verifiedSender,
   rateLimitError,
   streamAgentChat,
 } from "@/lib/agentStream";
@@ -86,10 +89,10 @@ const toHistory = (messages: Msg[]) =>
 
 /* Non-streaming fallback — used only when the stream endpoint can't be
    reached at all (e.g. an older backend behind AGENT_URL). */
-async function sendToAgent(text: string, history: Msg[], signal: AbortSignal): Promise<string> {
+async function sendToAgent(text: string, history: Msg[], signal: AbortSignal, token: string): Promise<string> {
   const res = await fetch(`${AGENT_URL}/api/agent`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Turnstile-Token": await chatToken(signal) },
+    headers: { "Content-Type": "application/json", "X-Turnstile-Token": token },
     body: JSON.stringify({
       message: text,
       history: boundedHistory(toHistory(history), text),
@@ -97,6 +100,7 @@ async function sendToAgent(text: string, history: Msg[], signal: AbortSignal): P
     signal: AbortSignal.any([signal, AbortSignal.timeout(CHAT_TIMEOUT_MS)]),
   });
   if (!res.ok) {
+    await checkVerification(res);
     if (res.status === 429) throw await rateLimitError(res);
     throw new Error(`agent HTTP ${res.status}`);
   }
@@ -726,51 +730,37 @@ export default function ChatWidget() {
     setThinking(true);
     pendingTimeRef.current = now();
     smooth.reset();
+    const verified = verifiedSender(controller.signal, chatToken);
     try {
-      const reply = await streamAgentChat({
-        token: await chatToken(controller.signal),
-        message: text,
-        history: boundedHistory(toHistory(messages), text),
-        signal: controller.signal,
-        onActivity: setActivity,
-        onDelta: smooth.append,
-        onDeltaReset: smooth.reset,
-      });
+      let reply: string;
+      try {
+        reply = await verified(token => streamAgentChat({
+          token,
+          message: text,
+          history: boundedHistory(toHistory(messages), text),
+          signal: controller.signal,
+          onActivity: setActivity,
+          onDelta: smooth.append,
+          onDeltaReset: smooth.reset,
+        }));
+      } catch (error) {
+        // Only an unsupported streaming endpoint permits a fallback.
+        if (!(error instanceof AgentStreamError && error.canFallback)) throw error;
+        reply = await verified(token => sendToAgent(text, messages, controller.signal, token));
+      }
       successfulRef.current = true;
       settledRef.current = reply;
       smooth.setFull(reply);
     } catch (error) {
-      /* the backend's per-visitor rate limit → say so and block sends
-         until the retry time passes (no point letting requests fail) */
-      let retryAfter =
-        error instanceof AgentStreamError ? error.retryAfter : null;
-      /* Only an explicitly unsupported streaming endpoint may fall back.
-         Network failures can happen after processing starts, so replaying
-         those could duplicate a model run. */
-      if (
-        retryAfter === null &&
-        error instanceof AgentStreamError &&
-        error.canFallback && !controller.signal.aborted
-      ) {
-        try {
-          const reply = await sendToAgent(text, messages, controller.signal);
-          successfulRef.current = true;
-          settledRef.current = reply;
-          smooth.setFull(reply);
-          return;
-        } catch (fallbackError) {
-          if (fallbackError instanceof AgentStreamError) retryAfter = fallbackError.retryAfter;
-          /* fall through */
-        }
-      }
-      /* rate-limit note and failure apology are announced like any other
-         Nami turn: dripped through the same smooth reveal and committed
-         by the settled effect (which also drops the thinking state) — a
-         pop-in bubble would break the conversation's rhythm */
+      const retryAfter = error instanceof AgentStreamError ? error.retryAfter : null;
       const notice =
         retryAfter !== null
-          ? `I need a breather — you've reached the chat limit. Try again in ${formatRetry(retryAfter)}.`
-          : `I couldn’t finish that reply just now. Please try again shortly, or email ${CONTACT_EMAIL}.`;
+          ? `I need a breather - you've reached the chat limit. Try again in ${formatRetry(retryAfter)}.`
+          : error instanceof VerificationError
+            ? error.stage === "browser"
+              ? "I couldn't verify this browser. Please refresh the page and try again."
+              : "The server couldn't verify your message. Please try again in a moment."
+            : `I couldn't finish that reply just now. Please try again shortly, or email ${CONTACT_EMAIL}.`;
       smooth.reset();
       settledRef.current = notice;
       smooth.setFull(notice);

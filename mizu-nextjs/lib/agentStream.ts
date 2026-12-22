@@ -68,6 +68,43 @@ export class AgentStreamError extends Error {
   }
 }
 
+export class VerificationError extends Error {
+  constructor(readonly stage: "browser" | "server") {
+    super("Chat verification failed");
+  }
+}
+
+// Only these responses from verify_chat guarantee no model has run.
+export async function checkVerification(res: Response) {
+  if (res.status !== 403 && res.status !== 503) return;
+  const data = await res.json().catch(() => null);
+  if ((res.status === 403 && data?.detail === "Chat verification failed") ||
+      (res.status === 503 && data?.detail === "Chat verification unavailable")) {
+    throw new VerificationError("server");
+  }
+}
+
+// One retry budget per message, shared with the non-streaming fallback.
+export function verifiedSender(signal: AbortSignal, getToken: (signal: AbortSignal) => Promise<string>) {
+  let retried = false;
+  return async (send: (token: string) => Promise<string>): Promise<string> => {
+    for (;;) {
+      signal.throwIfAborted();
+      try {
+        const token = await getToken(signal).catch(() => { throw new VerificationError("browser"); });
+        signal.throwIfAborted();
+        return await send(token);
+      } catch (error) {
+        signal.throwIfAborted();
+        if (!(error instanceof VerificationError)) throw error;
+        if (retried) throw error;
+        retried = true;
+        await new Promise(resolve => setTimeout(resolve, 750));
+      }
+    }
+  };
+}
+
 /* Turn a 429 from either endpoint into an error carrying the server's
    retry time (JSON body first, Retry-After header as fallback). */
 export async function rateLimitError(res: Response): Promise<AgentStreamError> {
@@ -190,6 +227,7 @@ export async function streamAgentChat(opts: {
       body: JSON.stringify({ message: opts.message, history: boundedHistory(opts.history, opts.message) }),
       signal: controller.signal,
     });
+    await checkVerification(res);
     if (res.status === 429) throw await rateLimitError(res);
     if (!res.ok || !res.body) throw new AgentStreamError("connect", "agent HTTP " + res.status, null, [404, 405, 501].includes(res.status));
     if (!res.headers.get("content-type")?.includes("text/event-stream")) throw new AgentStreamError("connect", "Invalid assistant stream.");
@@ -207,7 +245,7 @@ export async function streamAgentChat(opts: {
     if (session.outcome.final === null) throw new AgentStreamError("stream", "Assistant stopped responding.");
     return session.outcome.final;
   } catch (error) {
-    if (error instanceof AgentStreamError) throw error;
+    if (error instanceof AgentStreamError || error instanceof VerificationError) throw error;
     throw new AgentStreamError(connected ? "stream" : "connect", controller.signal.aborted ? "The chat request timed out or was cancelled." : "Could not reach the agent.");
   } finally {
     clearTimeout(timer);

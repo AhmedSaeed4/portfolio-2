@@ -8,7 +8,7 @@ type Turnstile = {
     sitekey: string;
     action: string;
     callback: (token: string) => void;
-    "error-callback": () => boolean;
+    "error-callback": (code: string) => boolean;
     "expired-callback": () => void;
     "response-field": boolean;
     retry: "never";
@@ -25,7 +25,6 @@ function loadScript(): Promise<Turnstile> {
     const fail = () => {
       clearTimeout(timer);
       script.remove();
-      loading = undefined;
       reject(new Error("Chat verification unavailable"));
     };
     const timer = setTimeout(fail, 10000);
@@ -40,6 +39,8 @@ function loadScript(): Promise<Turnstile> {
     };
     document.head.appendChild(script);
   });
+  // Do not cache a failed script load, including synchronous failures.
+  loading.catch(() => { loading = undefined; });
   return loading;
 }
 
@@ -63,7 +64,12 @@ export async function chatToken(signal: AbortSignal): Promise<string> {
         sitekey: SITE_KEY, action: "nami_chat", retry: "never",
         "response-field": false,
         callback: token => token ? resolve(token) : cancel(),
-        "error-callback": () => { cancel(); return true; },
+        "error-callback": code => {
+          // Never log tokens or the visitor's message.
+          if (/^\d{6}$/.test(code)) console.warn("[Nami] Turnstile error", code);
+          cancel();
+          return true;
+        },
         "expired-callback": cancel,
       });
     });

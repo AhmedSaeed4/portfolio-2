@@ -118,3 +118,59 @@ test('verification token stays out of conversation history', async () => {
   });
   assert.equal(await api.streamAgentChat(options()), 'ok');
 });
+
+test('a browser verification failure retries once before sending', async () => {
+  const api = client();
+  let attempts = 0;
+  const verified = api.verifiedSender(new AbortController().signal, async () => {
+    if (++attempts === 1) throw new Error('challenge failed');
+    return 'fresh';
+  });
+  assert.equal(await verified(async token => token), 'fresh');
+  assert.equal(attempts, 2);
+});
+
+test('two failed challenges stop without contacting the agent', async () => {
+  const api = client();
+  let attempts = 0;
+  const verified = api.verifiedSender(new AbortController().signal, async () => {
+    attempts++;
+    throw new Error('challenge failed');
+  });
+  await assert.rejects(verified(async () => assert.fail()), e =>
+    e instanceof api.VerificationError && e.stage === 'browser');
+  assert.equal(attempts, 2);
+});
+
+for (const [status, detail] of [[403, 'Chat verification failed'], [503, 'Chat verification unavailable']]) {
+  test('verified server rejection gets just one fresh token ' + status, async () => {
+    const tokens = [];
+    const api = client(async (_, init) => {
+      tokens.push(init.headers['X-Turnstile-Token']);
+      return Response.json({ detail }, { status });
+    });
+    const verified = api.verifiedSender(new AbortController().signal, async () => 'key' + tokens.length);
+    await assert.rejects(verified(token => api.streamAgentChat({ ...options(), token })), e =>
+      e instanceof api.VerificationError && e.stage === 'server');
+    assert.deepEqual(tokens, ['key0', 'key1']);
+  });
+}
+
+for (const status of [403, 429, 502, 503]) test('no replay for unrelated HTTP ' + status, async () => {
+  let calls = 0;
+  const api = client(async () => { calls++; return Response.json({ detail: 'other' }, { status }); });
+  const verified = api.verifiedSender(new AbortController().signal, async () => 'key');
+  await assert.rejects(verified(token => api.streamAgentChat({ ...options(), token })), api.AgentStreamError);
+  assert.equal(calls, 1);
+});
+
+test('abort during retry delay prevents a second challenge', async () => {
+  const api = client();
+  const controller = new AbortController();
+  let calls = 0;
+  const verified = api.verifiedSender(controller.signal, async () => { calls++; throw new Error(); });
+  const result = verified(async () => assert.fail());
+  setTimeout(() => controller.abort(), 10);
+  await assert.rejects(result, { name: 'AbortError' });
+  assert.equal(calls, 1);
+});
