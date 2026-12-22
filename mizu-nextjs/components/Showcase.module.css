@@ -81,5 +81,11 @@
 .serviceList h3 { font-size: clamp(21px,1.7vw,27px); font-weight: 400; line-height: 1.25; letter-spacing: -.025em; color: var(--color-brand-ink); }
 .serviceList p { max-width: 42ch; margin-top: 12px; font-size: 15px; line-height: 1.65; color: #666; }
 @media (max-width:860px) { .introduction { min-height: 0; align-items: center; }.introMedia { position: relative; inset: auto; grid-column: 1 / -1; margin: -64px calc(-1 * var(--intro-padding)) 0; z-index: 0; }.introMedia::after { display: none; }.introMedia img { height: clamp(240px,45vw,360px); }.introStatement,.capabilities h3 { color: #a8a8a8; } }
+@media (max-width:600px) {
+  .introMedia {
+    margin-bottom: -60px;
+    mask-image: linear-gradient(to bottom, black 54%, rgb(0 0 0 / .92) 64%, rgb(0 0 0 / .54) 76%, rgb(0 0 0 / .09) 90%, transparent);
+  }
+}
 @media (max-width:1024px) { .services { grid-template-columns: 1fr; gap: 36px; } }
 @media (max-width:600px) { .serviceList { grid-template-columns: 1fr; gap: 28px; } }
