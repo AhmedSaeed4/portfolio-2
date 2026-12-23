@@ -76,8 +76,9 @@ export class VerificationError extends Error {
 
 // Only these responses from verify_chat guarantee no model has run.
 export async function checkVerification(res: Response) {
-  if (res.status !== 403 && res.status !== 503) return;
+  if (res.status !== 401 && res.status !== 403 && res.status !== 503) return;
   const data = await res.json().catch(() => null);
+  if (res.status === 401 && data?.detail === "Chat session expired or invalid") throw new SessionExpired();
   if ((res.status === 403 && data?.detail === "Chat verification failed") ||
       (res.status === 503 && data?.detail === "Chat verification unavailable")) {
     throw new VerificationError("server");
@@ -102,6 +103,74 @@ export function verifiedSender(signal: AbortSignal, getToken: (signal: AbortSign
         await new Promise(resolve => setTimeout(resolve, 3000));
       }
     }
+  };
+}
+
+class SessionExpired extends Error {}
+
+// Memory only. Even a send during opening joins the same verification.
+export function createChatSession(getToken: (signal: AbortSignal) => Promise<string>) {
+  let cached: { value: string; until: number } | undefined;
+  let pending: Promise<string> | undefined;
+  const controller = new AbortController();
+  const signal = controller.signal;
+
+  async function exchange(token: string) {
+    const timeout = new AbortController();
+    const abort = () => timeout.abort();
+    const timer = setTimeout(abort, 15000);
+    signal.addEventListener("abort", abort, { once: true });
+    try {
+      const response = await fetch(AGENT_URL + "/api/agent/session", {
+        method: "POST", cache: "no-store", signal: timeout.signal,
+        headers: { "Content-Type": "application/json", "X-Turnstile-Token": token },
+        body: "{}",
+      });
+      if (response.status === 429) throw await rateLimitError(response);
+      await checkVerification(response);
+      if (!response.ok) throw new VerificationError("server");
+      const data = await response.json();
+      if (typeof data?.session !== "string" || !data.session || data.expiresIn !== 900) {
+        throw new VerificationError("server");
+      }
+      if (signal.aborted) throw signal.reason;
+      cached = { value: data.session, until: Date.now() + data.expiresIn * 1000 };
+      return data.session;
+    } finally {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
+    }
+  }
+
+  function ensure() {
+    if (cached && Date.now() < cached.until) return Promise.resolve(cached.value);
+    cached = undefined;
+    pending ??= verifiedSender(signal, getToken)(exchange).finally(() => { pending = undefined; });
+    return pending;
+  }
+
+  return {
+    ready: () => !!cached && Date.now() < cached.until,
+    warm: () => { void ensure().catch(() => { /* A later send can try again. */ }); },
+    dispose: () => { cached = undefined; controller.abort(); },
+    async send(run: (value: string) => Promise<string>) {
+      const session = await ensure();
+      try {
+        return await run(session);
+      } catch (error) {
+        // Only an explicit rejection before model execution permits replay.
+        if (!(error instanceof SessionExpired)) throw error;
+        cached = undefined;
+        const fresh = await ensure();
+        try {
+          return await run(fresh);
+        } catch (retryError) {
+          if (!(retryError instanceof SessionExpired)) throw retryError;
+          cached = undefined;
+          throw new VerificationError("server");
+        }
+      }
+    },
   };
 }
 
@@ -223,7 +292,7 @@ export async function streamAgentChat(opts: {
   let connected = false;
   try {
     const res = await fetch(AGENT_URL + "/api/agent/stream", {
-      method: "POST", headers: { "Content-Type": "application/json", "X-Turnstile-Token": opts.token },
+      method: "POST", headers: { "Content-Type": "application/json", "X-Chat-Session": opts.token },
       body: JSON.stringify({ message: opts.message, history: boundedHistory(opts.history, opts.message) }),
       signal: controller.signal,
     });
@@ -245,7 +314,7 @@ export async function streamAgentChat(opts: {
     if (session.outcome.final === null) throw new AgentStreamError("stream", "Assistant stopped responding.");
     return session.outcome.final;
   } catch (error) {
-    if (error instanceof AgentStreamError || error instanceof VerificationError) throw error;
+    if (error instanceof AgentStreamError || error instanceof VerificationError || error instanceof SessionExpired) throw error;
     throw new AgentStreamError(connected ? "stream" : "connect", controller.signal.aborted ? "The chat request timed out or was cancelled." : "Could not reach the agent.");
   } finally {
     clearTimeout(timer);

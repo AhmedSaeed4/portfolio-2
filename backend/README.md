@@ -22,7 +22,16 @@ enter the instructions. There is no cross-visitor conversation store.
 
 ## Invisible Turnstile
 
-Both chat POST endpoints require a fresh X-Turnstile-Token header per request.
+Opening chat exchanges a fresh X-Turnstile-Token at POST /api/agent/session
+for a signed, non-sliding 900-second X-Chat-Session credential. Only the
+current tab retains it in memory. Reopening chat reuses the session while
+a reload, expiry or network change requires fresh verification. No background
+refresh. Legacy clients can still send a fresh Turnstile token per message.
+Deploy the backend before the frontend. All functions must share the same
+production Turnstile secret. A purpose-specific HMAC key is derived from it.
+Never log or share either header. The dev signer is random and process-local.
+Session issuance has a separate application limiter. An edge rule matching
+the entire /api/agent prefix also counts the session request.
 The backend checks Cloudflare Siteverify before either model runs. The widget
 uses action nami_chat and the production hostname mizu-studio.pages.dev.
 Keep the secret in the backend environment only. No Worker or paid plan is needed.
@@ -85,11 +94,11 @@ providers (GLM, DeepSeek, …) is just a `BASE_URL` + `MODEL_NAME` + key change.
 
 The same app runs on Vercel as Python serverless functions:
 
-- `api/health.py`, `api/agent.py` and `api/agent/stream.py` each wrap the
+- `api/health.py`, `api/agent.py`, `api/agent/session.py` and `api/agent/stream.py` each wrap the
   FastAPI app with a `FixedPath` ASGI shim that pins the public path — the
   Vercel Python runtime hands the app a rewritten path, so without the shim
   FastAPI's router would never match (one endpoint per function, no rewrites)
-- `vercel.json` sets `maxDuration` and bundles `knowledge/` with the two
+- `vercel.json` sets `maxDuration` and bundles `knowledge/` with the three
   agent functions
 - `requirements.txt` is what Vercel installs (it doesn't read `uv.lock`) —
   regenerate after dependency changes:
@@ -106,7 +115,7 @@ Before enabling public chat, configure the backend project's **Vercel Firewall**
 
 1. Firewall → Configure → New Rule, named `nami-chat-limit`.
 2. Match request method `POST` AND request path starting with `/api/agent`.
-   One rule covers both chat endpoints. Count by IP, without splitting the
+   One rule covers chat and session issuance. Count by IP, without splitting the
    counter by endpoint/path.
 3. Choose Rate Limit → Fixed Window → 60 seconds → 5 requests → return 429.
 4. Review the plan/pricing shown in your account. Hobby currently includes one

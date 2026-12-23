@@ -49,13 +49,6 @@ function loadScript(): Promise<Turnstile> {
   return loading;
 }
 
-// Warm the script when the visitor opens chat. Never pre-issue a token.
-export function prepareVerification() {
-  void loadScript().catch(() => {
-    // Sending will start a new load if this one failed.
-  });
-}
-
 export async function chatToken(signal: AbortSignal, host: HTMLElement | null): Promise<string> {
   if (!host?.isConnected) throw new Error("Chat verification unavailable");
   if (signal.aborted) throw signal.reason;

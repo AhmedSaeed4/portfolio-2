@@ -46,12 +46,12 @@ from agents import (
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from openai import AsyncOpenAI
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from portfolio_search import search
-from turnstile import verify_chat
+from turnstile import issue_session, verify_chat, verify_turnstile
 from security import ChatLimiter, RequestProtection, RUN_TIMEOUT
 
 load_dotenv()
@@ -297,7 +297,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=ALLOWED_ORIGINS,
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type", "X-Turnstile-Token"],
+    allow_headers=["Content-Type", "X-Turnstile-Token", "X-Chat-Session"],
     expose_headers=["Retry-After"],
 )
 
@@ -305,6 +305,14 @@ app.add_middleware(
 @app.get("/health")
 async def health() -> dict:
     return {"status": "ok"}
+
+
+@app.post("/api/agent/session")
+async def start_chat(request: Request):
+    if request.headers.get("origin") not in ALLOWED_ORIGINS:
+        raise HTTPException(403, "Origin is not allowed")
+    await verify_turnstile(request)
+    return JSONResponse(issue_session(request), headers={"Cache-Control": "no-store"})
 
 
 @app.post("/api/agent")

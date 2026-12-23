@@ -13,7 +13,7 @@ import { DotsIcon } from "@/components/icons";
 import { THUMB_SRC } from "@/components/ProjectThumb";
 import { allWork, type WorkItem } from "@/data/projects";
 import { CONTACT_EMAIL } from "@/data/pricing";
-import { chatToken, prepareVerification } from "@/lib/turnstile";
+import { chatToken } from "@/lib/turnstile";
 import { gmailComposeUrl } from "@/lib/contact";
 import DotSphere, { type SphereMode } from "@/components/DotSphere";
 import {
@@ -25,7 +25,7 @@ import {
   AgentStreamError,
   VerificationError,
   checkVerification,
-  verifiedSender,
+  createChatSession,
   rateLimitError,
   streamAgentChat,
 } from "@/lib/agentStream";
@@ -92,7 +92,7 @@ const toHistory = (messages: Msg[]) =>
 async function sendToAgent(text: string, history: Msg[], signal: AbortSignal, token: string): Promise<string> {
   const res = await fetch(`${AGENT_URL}/api/agent`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-Turnstile-Token": token },
+    headers: { "Content-Type": "application/json", "X-Chat-Session": token },
     body: JSON.stringify({
       message: text,
       history: boundedHistory(toHistory(history), text),
@@ -434,9 +434,18 @@ export default function ChatWidget() {
   const successfulRef = useRef(false);
   const portfolioOnlyRef = useRef(false);
   const verificationRef = useRef<HTMLDivElement>(null);
+  const sessionRef = useRef<ReturnType<typeof createChatSession> | null>(null);
+  const chatSession = useCallback(() => {
+    sessionRef.current ??= createChatSession(signal => chatToken(signal, verificationRef.current));
+    return sessionRef.current;
+  }, []);
   const requestRef = useRef<AbortController | null>(null);
   const sendingRef = useRef(false);
-  useEffect(() => () => requestRef.current?.abort(), []);
+  useEffect(() => () => {
+    requestRef.current?.abort();
+    sessionRef.current?.dispose();
+    sessionRef.current = null;
+  }, []);
   /* timestamp captured at send time, shared by the streaming bubble and the
      committed message */
   const pendingTimeRef = useRef<string>("");
@@ -550,7 +559,7 @@ export default function ChatWidget() {
      straight to the end state, transitions being disabled anyway) */
   const openChat = useCallback(() => {
     if (busy.current || stage !== "pill") return;
-    if (AGENT_ENABLED) prepareVerification();
+    if (AGENT_ENABLED) chatSession().warm();
     setDir("opening");
     if (reducedMotion()) {
       setSeq((s) => s + 1);
@@ -567,7 +576,7 @@ export default function ChatWidget() {
         busy.current = false;
       }, HOLD_BAR_OPEN);
     }, HOLD_CIRCLE);
-  }, [stage, later]);
+  }, [stage, later, chatSession]);
 
   /* open → bar → circle → pill */
   const closeChat = useCallback(() => {
@@ -754,28 +763,27 @@ export default function ChatWidget() {
     pendingTimeRef.current = now();
     smooth.reset();
     portfolioOnlyRef.current = false;
-    const verified = verifiedSender(controller.signal, async signal => {
-      setActivity("Verifying browser...");
-      const token = await chatToken(signal, verificationRef.current);
-      setActivity(null);
-      return token;
-    });
+    const session = chatSession();
+    if (!session.ready()) setActivity("Verifying browser...");
     try {
       let reply: string;
       try {
-        reply = await verified(token => streamAgentChat({
-          token,
-          message: text,
-          history: boundedHistory(toHistory(messages), text),
-          signal: controller.signal,
-          onActivity: setActivity,
-          onDelta: smooth.append,
-          onDeltaReset: smooth.reset,
-        }));
+        reply = await session.send(token => {
+          setActivity(null);
+          return streamAgentChat({
+            token,
+            message: text,
+            history: boundedHistory(toHistory(messages), text),
+            signal: controller.signal,
+            onActivity: setActivity,
+            onDelta: smooth.append,
+            onDeltaReset: smooth.reset,
+          });
+        });
       } catch (error) {
         // Only an unsupported streaming endpoint permits a fallback.
         if (!(error instanceof AgentStreamError && error.canFallback)) throw error;
-        reply = await verified(token => sendToAgent(text, messages, controller.signal, token));
+        reply = await session.send(token => sendToAgent(text, messages, controller.signal, token));
       }
       successfulRef.current = true;
       settledRef.current = reply;

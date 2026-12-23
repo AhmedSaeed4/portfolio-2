@@ -8,6 +8,10 @@
       "maxDuration": 60,
       "includeFiles": "knowledge/**"
     },
+    "api/agent/session.py": {
+      "maxDuration": 15,
+      "includeFiles": "knowledge/**"
+    },
     "api/agent/stream.py": {
       "maxDuration": 60,
       "includeFiles": "knowledge/**"

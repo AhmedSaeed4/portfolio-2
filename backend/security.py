@@ -91,9 +91,10 @@ class ChatLimiter:
 class RequestProtection:
     def __init__(self, app, limiter: ChatLimiter, origins: list[str]):
         self.app, self.limiter, self.origins = app, limiter, origins
+        self.sessions = ChatLimiter()
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] not in {"/api/agent", "/api/agent/stream"}:
+        if scope["type"] != "http" or scope["method"] != "POST" or scope["path"] not in {"/api/agent", "/api/agent/stream", "/api/agent/session"}:
             return await self.app(scope, receive, send)
         request = ASGIRequest(scope)
         async def reject(status, message, headers=None):
@@ -110,7 +111,8 @@ class RequestProtection:
         except ValueError:
             return await reject(400, "Invalid Content-Length")
         try:
-            member = await self.limiter.acquire(client_ip(request))
+            limiter = self.sessions if scope["path"] == "/api/agent/session" else self.limiter
+            member = await limiter.acquire(client_ip(request))
         except LimitExceeded as exc:
             response = JSONResponse(status_code=429, headers={"Retry-After": str(exc.retry)}, content={
                 "error": "rate_limited", "retryAfter": exc.retry, "window": exc.window,
@@ -142,7 +144,7 @@ class RequestProtection:
             await reject(408, "Request body timed out")
         finally:
             try:
-                await self.limiter.release(member)
+                await limiter.release(member)
             except Exception:
                 # Leases also expire if request cancellation interrupts cleanup.
                 pass

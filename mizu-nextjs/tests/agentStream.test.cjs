@@ -112,7 +112,7 @@ test('long histories and invalid old messages stay within the server budget', as
 
 test('verification token stays out of conversation history', async () => {
   const api = client(async (_, init) => {
-    assert.equal(init.headers['X-Turnstile-Token'], 'one-use');
+    assert.equal(init.headers['X-Chat-Session'], 'one-use');
     assert.equal(init.body.includes('one-use'), false);
     return response([final]);
   });
@@ -146,7 +146,7 @@ for (const [status, detail] of [[403, 'Chat verification failed'], [503, 'Chat v
   test('verified server rejection gets just one fresh token ' + status, async () => {
     const tokens = [];
     const api = client(async (_, init) => {
-      tokens.push(init.headers['X-Turnstile-Token']);
+      tokens.push(init.headers['X-Chat-Session']);
       return Response.json({ detail }, { status });
     });
     const verified = api.verifiedSender(new AbortController().signal, async () => 'key' + tokens.length);
@@ -173,4 +173,40 @@ test('abort during retry delay prevents a second challenge', async () => {
   setTimeout(() => controller.abort(), 10);
   await assert.rejects(result, { name: 'AbortError' });
   assert.equal(calls, 1);
+});
+
+test('opening, sending immediately and reopening share a single 15-minute verification', async () => {
+  let tokens = 0, issued = 0;
+  const api = client(async (url, opts) => {
+    assert.ok(url.endsWith('/api/agent/session'));
+    assert.equal(opts.headers['X-Turnstile-Token'], 'once');
+    return Response.json({session: 'session' + ++issued, expiresIn: 900});
+  });
+  const s = api.createChatSession(async () => { tokens++; return 'once'; });
+  s.warm();
+  assert.equal(await s.send(async key => key), 'session1');
+  s.warm();
+  assert.equal(await s.send(async key => key), 'session1');
+  assert.equal(tokens, 1);
+  assert.equal(issued, 1);
+  s.dispose();
+});
+
+test('explicit session rejection renews once and never loops', async () => {
+  let issued = 0, sent = 0;
+  const api = client(async (url, opts) => {
+    if (url.endsWith('/session')) return Response.json({session: 's' + ++issued, expiresIn: 900});
+    assert.equal(opts.headers['X-Chat-Session'], 's' + ++sent);
+    return Response.json({detail:'Chat session expired or invalid'}, {status:401});
+  });
+  const s = api.createChatSession(async () => 'token');
+  await assert.rejects(s.send(token => api.streamAgentChat({...options(),token})), api.VerificationError);
+  assert.equal(issued, 2);
+  assert.equal(sent, 2);
+});
+
+test('failed session rate limit never reaches the agent', async () => {
+  const api = client(async () => Response.json({retryAfter: 30}, {status: 429}));
+  const s = api.createChatSession(async () => 'token');
+  await assert.rejects(s.send(async () => assert.fail()), e => e.retryAfter === 30);
 });
