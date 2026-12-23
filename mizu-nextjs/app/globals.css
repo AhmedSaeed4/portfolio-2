@@ -486,6 +486,9 @@ html.lenis:not(.lenis-autoToggle).lenis-stopped { overflow: hidden; }
    it; panel content cascades in once the box is open. */
 
 .chat-morph {
+  /* Keep 16px below the navbar and 16px below the panel, including mid-resize. */
+  --chat-available-height: calc(100dvh - var(--masthead-expanded-height, 80px) - 32px);
+  max-height: var(--chat-available-height);
   transition:
     width 0.4s cubic-bezier(0.65, 0, 0.35, 1),
     height 0.4s cubic-bezier(0.65, 0, 0.35, 1),

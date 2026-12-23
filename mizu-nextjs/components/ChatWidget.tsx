@@ -885,7 +885,7 @@ export default function ChatWidget() {
           role="dialog"
           aria-label={`Chat with ${ASSISTANT_NAME}, MIZU's AI assistant`}
           aria-hidden={stage !== "open"}
-          className={`face-panel pointer-events-none absolute left-0 top-0 flex max-h-[calc(100dvh-32px)] w-[min(400px,calc(100vw-32px))] flex-col overflow-hidden text-white ${
+          className={`face-panel pointer-events-none absolute left-0 top-0 flex w-[min(400px,calc(100vw-32px))] flex-col overflow-hidden text-white ${
             stage === "bar" || stage === "open" ? "" : "pb-14"
           } ${
             stage === "open" ? "opacity-100" : "opacity-0"
@@ -894,8 +894,8 @@ export default function ChatWidget() {
             /* Hug a short exchange, then scroll internally at the cap.
                Leave space above the panel for the navbar on short screens. */
             maxHeight: view === "chat"
-              ? "min(560px, calc(100dvh - var(--masthead-expanded-height, 80px) - 32px))"
-              : undefined,
+              ? "min(560px, var(--chat-available-height))"
+              : "var(--chat-available-height)",
             /* room for the strip, which grows with the composer */
             paddingBottom: stage === "bar" || stage === "open" ? stripH : undefined,
           }}
@@ -905,6 +905,8 @@ export default function ChatWidget() {
           <div
             key={seq}
             className={`pointer-events-auto flex min-h-0 flex-1 flex-col ${
+              view === "chat" ? "" : "chat-scroll overflow-y-auto overscroll-contain"
+            } ${
               stage === "open" ? "chat-panel-enter" : ""
             }`}
           >
@@ -960,7 +962,7 @@ export default function ChatWidget() {
                 {/* portrait — no separate fill: same near-black as the panel,
                     so the block reads as one uniform surface until a real
                     portrait asset exists. Dots bloom outward on open. */}
-                <div className="relative h-[min(300px,38dvh)] w-full shrink-0">
+                <div className="relative h-[min(300px,38dvh)] min-h-20 w-full shrink">
                   <DotsIcon
                     className="absolute left-1/2 top-1/2 h-20 w-20 -translate-x-1/2 -translate-y-1/2 text-on-dark/40"
                     bloom
@@ -968,14 +970,14 @@ export default function ChatWidget() {
                   />
                 </div>
 
-                <div className="px-6 pt-4">
+                <div className="shrink-0 px-6 pt-4">
                   <p className="text-[14px] text-white/50">{ASSISTANT_NAME}</p>
                   <p className="mt-1 text-[19px] leading-[1.45] tracking-[-0.01em]">
                     {GREETING}
                   </p>
                 </div>
 
-                <div className="flex flex-wrap gap-2 px-6 pb-4 pt-5">
+                <div className="flex shrink-0 flex-wrap gap-2 px-6 pb-4 pt-5">
                   {(AGENT_ENABLED ? SUGGESTIONS : []).map((s, i) => (
                     <button
                       key={s}
