@@ -81,7 +81,12 @@ class SearchTests(unittest.TestCase):
             ("What is his background?", "visual design and motion"),
             ("What tools does Ahmed use?", "Codex"),
             ("Can you make a store?", "checkout"),
-            ("How much is Standard?", "4,999/month"),
+            ("How much is Standard?", "$599/month"),
+            ("How much is Extended?", "$999/month"),
+            ("How many hours does Standard include?", "Up to 40 hours per month"),
+            ("How many hours does Extended include?", "Up to 70 hours per month"),
+            ("What is included in Standard?", "Weekly progress updates"),
+            ("What is included in Extended?", "Progress updates twice a week"),
             ("How can I reach him?", "mizuedit3@gmail.com"),
             ("Which projects use Python?", "PyQt6"),
         ]:

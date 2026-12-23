@@ -14,7 +14,7 @@ const data = {
   skills: about.expertise.map(p => p.title + " - " + p.skills.join(", ")),
   services: homeContent.services.map(s => s.title + " - " + s.description),
   contact: [CONTACT_EMAIL, ...footerCopy.social.map(s => s.label + " " + s.href)],
-  plans: [...recurringPlans.map(p => [p.name, p.price + "/month", p.desc, ...p.features].join(". ")), customPlan.desc],
+  plans: [...recurringPlans.map(p => [p.name, p.price + "/month USD", p.desc.replace(/[.]$/, ""), ...p.features].join(". ")), customPlan.desc],
   privacy: privacySections.flatMap(s => s.paragraphs),
   projects: allWork.map(({ slug, name, aliases, blurb, year, category, overview, github, liveUrl, demo }) => ({
     slug, name, aliases, blurb, year, category, overview, github, liveUrl, map: demo?.url,

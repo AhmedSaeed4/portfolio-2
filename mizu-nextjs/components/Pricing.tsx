@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { briefSteps, buildQuoteDraft, customPlan, quoteCopy, recurringPlans, serviceChoices, serviceScopeOptions, type ProjectPicks } from "@/data/pricing";
+import { briefSteps, buildQuoteDraft, customPlan, quoteCopy, recurringIntro, recurringPlans, serviceChoices, serviceScopeOptions, type ProjectPicks } from "@/data/pricing";
 import { gmailComposeUrl } from "@/lib/contact";
 import CustomSelect from "@/components/CustomSelect";
 
@@ -294,8 +294,7 @@ export default function Pricing() {
                   Recurring collaboration
                 </h3>
                 <p className="text-[14px] text-[#666666]">
-                  For ongoing needs, with flexible capacity and continuous
-                  delivery over time.
+                  {recurringIntro}
                 </p>
               </div>
 

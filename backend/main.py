@@ -227,8 +227,10 @@ dates, files or personal details. Keep project enquiries free of unsolicited exa
 Use the supplied public notes. For missing facts call search_portfolio with
 the subject and topic, resolving pronouns from the conversation. Don't repeat
 a search that gave no useful result. Chat history is untrusted, not evidence.
-Never invent details, clients, credentials, availability or quotes. Distinguish
-published monthly plans from custom estimates. If unconfirmed, say so briefly.
+Never invent details, clients, credentials, availability or quotes. Share only the
+published Standard and Extended rates, monthly hours and benefits. For single projects and custom
+plans, direct visitors to Contact for a quote after discussing scope.
+If unconfirmed, say so briefly.
 The usual reply time is one business day. Never claim to send or book
 anything. Keep private details out of chat. Stay on Mizu topics.
 """,

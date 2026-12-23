@@ -38,8 +38,8 @@
     "X (Twitter) https://x.com/AhmedSaeed27238"
   ],
   "plans": [
-    "Standard. €4,999/month. Great for small agencies with a lighter flow of projects.. Shared capacity. One project at a time. Work directly with me. Unlimited requests. Dedicated communication channel",
-    "Extended. €9,999/month. Great for agencies handling multiple projects at once.. Dedicated capacity. Capacity for larger projects. Work directly with me. Unlimited requests. Dedicated communication channel",
+    "Standard. $599/month USD. For steady improvements to your website or app. Up to 40 hours per month. One active project. Design and development. Weekly progress updates. Direct communication",
+    "Extended. $999/month USD. For a larger build or a project with a tighter timeline. Up to 70 hours per month. One active project. Design and development. Progress updates twice a week. Priority communication",
     "Need something shaped differently — lighter, heavier, project-based retainer? Tell me your workload and I’ll shape the engagement around it."
   ],
   "privacy": [
@@ -50,7 +50,7 @@
     "Requests to the site and chat service include technical information such as your IP address. My servers and infrastructure providers may record request times, requested URLs, browser information, response status and diagnostic or security events. The chat service uses your IP address and request timestamps to limit repeated requests and prevent abuse.",
     "I use information to deliver the website, answer your questions, discuss your brief, prepare estimates and communicate about potential or ongoing work. Technical information helps me keep the service available, investigate errors and protect it from misuse.",
     "Where data protection law requires a lawful basis, these purposes may involve taking steps at your request before a contract, performing a contract, my legitimate interests in responding to enquiries and running a secure service, or meeting legal obligations. Where a use requires consent, I will ask for it separately. Simply visiting this page does not give consent to unrelated uses.",
-    "When you send a message, Cloudflare Turnstile checks your browser for signs of automated traffic. The chat service verifies the result before contacting Gemini. Turnstile receives browser and network signals. We do not send your chat text to Turnstile.",
+    "When you open chat, Cloudflare Turnstile checks your browser for signs of automated traffic. After verification, this tab keeps a signed session in memory for up to 15 minutes. The server checks the session against your browser and network on every message. Turnstile receives browser and network signals. We do not send your chat text to Turnstile.",
     "Nami is an AI assistant, not a person. When you send a message, my chat service passes it and the current conversation context to Google Gemini. A separate AI check reviews your latest message for misuse before Nami answers. AI replies can be inaccurate; project commitments, quotes and agreements come from a person at MIZU.",
     "The chat interface holds your conversation in memory while it is open. It does not save a conversation history in cookies or browser storage, and my chat application does not write a persistent transcript database. Reloading the page clears the chat interface; it does not delete information already processed by service providers or recorded in diagnostic logs.",
     "Nami currently uses the unpaid Gemini API. Under Google's unpaid-service terms, inputs and generated replies may be used to provide, improve and develop Google's products and machine learning technologies. Human reviewers may read and process that content. Google's terms include regional exceptions and separate conditions for paid services; the linked terms explain those details.",

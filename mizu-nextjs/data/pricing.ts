@@ -97,8 +97,8 @@ export function buildQuoteDraft(picks: ProjectPicks, notes: string, customServic
 }
 
 export type RecurringPlan = {
-  name: string;
   price: string;
+  name: string;
   desc: string;
   features: string[];
   cta: string;
@@ -107,40 +107,40 @@ export type RecurringPlan = {
   bodyIntro: string;
 };
 
+export const recurringIntro =
+  "Work directly with me on one project at a time. Choose how many hours you need each month. All prices are in USD.";
+
 export const recurringPlans: RecurringPlan[] = [
   {
     name: "Standard",
-    price: "€4,999",
-    desc: "Great for small agencies with a lighter flow of projects.",
+    price: "$599",
+    desc: "For steady improvements to your website or app.",
     features: [
-      "Shared capacity",
-      "One project at a time",
-      "Work directly with me",
-      "Unlimited requests",
-      "Dedicated communication channel",
+      "Up to 40 hours per month",
+      "One active project",
+      "Design and development",
+      "Weekly progress updates",
+      "Direct communication",
     ],
-    cta: "Start a conversation",
-    subject: "Recurring plan — Standard (€4,999/month)",
-    bodyIntro:
-      "I'm interested in the Standard recurring plan (€4,999/month). A few lines about our situation:",
   },
   {
     name: "Extended",
-    price: "€9,999",
-    desc: "Great for agencies handling multiple projects at once.",
+    price: "$999",
+    desc: "For a larger build or a project with a tighter timeline.",
     features: [
-      "Dedicated capacity",
-      "Capacity for larger projects",
-      "Work directly with me",
-      "Unlimited requests",
-      "Dedicated communication channel",
+      "Up to 70 hours per month",
+      "One active project",
+      "Design and development",
+      "Progress updates twice a week",
+      "Priority communication",
     ],
-    cta: "Start a conversation",
-    subject: "Recurring plan — Extended (€9,999/month)",
-    bodyIntro:
-      "I'm interested in the Extended recurring plan (€9,999/month). A few lines about our situation:",
   },
-];
+].map(plan => ({
+  ...plan,
+  cta: "Start a conversation",
+  subject: `Recurring plan \u2014 ${plan.name} (${plan.price}/month)`,
+  bodyIntro: `I'm interested in the ${plan.name} recurring plan (${plan.price}/month). A few lines about my project:`,
+}));
 
 /* third card — catches everyone the two fixed plans don't fit */
 export const customPlan = {
