@@ -6,8 +6,9 @@
   --intro-inset: clamp(8px,1.25vw,16px);
   --intro-padding: max(16px,calc(var(--gutter) - var(--intro-inset)));
   margin-inline: var(--intro-inset);
-  border-radius: clamp(10px,1vw,18px);
-  overflow: clip;
+  --intro-radius: clamp(10px,1vw,18px);
+  border-radius: var(--intro-radius);
+  overflow: hidden;
   display: grid;
   grid-template-columns: minmax(0,1fr) minmax(240px,330px);
   align-items: end;
@@ -18,7 +19,7 @@
   color: var(--color-on-dark,#fff);
 }
 .introCopy { position: relative; z-index: 1; min-width: 0; }
-.introMedia { position: absolute; inset: 0; overflow: hidden; z-index: -1; }
+.introMedia { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; z-index: -1; }
 .introMedia::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg,rgb(16 19 22 / .04) 10%,rgb(16 19 22 / .24) 35%,rgb(16 19 22 / .87) clamp(320px,32vw,67%),rgb(16 19 22 / .98) 100%); }
 .introMedia img,.introMedia canvas { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 90% 8%; }
 @media (prefers-reduced-motion: no-preference) {
@@ -32,7 +33,18 @@
 @media (max-width:860px) { .introMedia img,.introMedia canvas { object-position: 96% center; } }
 .introStatement { max-width: 46ch; font-size: clamp(24px,2.2vw,42px); line-height: 1.25; letter-spacing: -.025em; color: #c8cacc; }
 .introStatement strong { font-weight: 400; color: var(--color-on-dark,#fff); }
-.introCopy>.textLink { margin-top: 16px; color: var(--color-on-dark,#fff); }
+/* Paint the underline on the link so hover never adds a transformed child over the canvas. */
+.introCopy > .textLink {
+  margin-top: 16px;
+  color: var(--color-on-dark,#fff);
+  background: linear-gradient(currentColor,currentColor) right 0 bottom 7px / 0% 1px no-repeat;
+  transition: background-size .38s cubic-bezier(.4,0,.2,1);
+}
+.introCopy > .textLink::after { content: none; }
+.introCopy > .textLink:focus-visible { background-position-x: left; background-size: 100% 1px; }
+@media (hover:hover) and (pointer:fine) {
+  .introCopy > .textLink:hover { background-position-x: left; background-size: 100% 1px; }
+}
 .capabilities { position: relative; z-index: 1; }
 .capabilities h3 { font-size: 15px; line-height: 1.5; font-weight: 400; color: #c8cacc; margin-bottom: 12px; }
 .capabilities ul { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 24px; list-style: none; margin: 0; padding: 0; }
@@ -80,7 +92,7 @@
 .serviceList li { border-top: 1px solid rgb(8 20 35 / .16); padding-top: 20px; min-width: 0; }
 .serviceList h3 { font-size: clamp(21px,1.7vw,27px); font-weight: 400; line-height: 1.25; letter-spacing: -.025em; color: var(--color-brand-ink); }
 .serviceList p { max-width: 42ch; margin-top: 12px; font-size: 15px; line-height: 1.65; color: #666; }
-@media (max-width:860px) { .introduction { min-height: 0; align-items: center; }.introMedia { position: relative; inset: auto; grid-column: 1 / -1; margin: -64px calc(-1 * var(--intro-padding)) 0; z-index: 0; }.introMedia::after { display: none; }.introMedia img { height: clamp(240px,45vw,360px); }.introStatement,.capabilities h3 { color: #a8a8a8; } }
+@media (max-width:860px) { .introduction { min-height: 0; align-items: center; }.introMedia { position: relative; inset: auto; border-radius: var(--intro-radius) var(--intro-radius) 0 0; grid-column: 1 / -1; margin: -64px calc(-1 * var(--intro-padding)) 0; z-index: 0; }.introMedia::after { display: none; }.introMedia img { height: clamp(240px,45vw,360px); }.introStatement,.capabilities h3 { color: #a8a8a8; } }
 @media (max-width:600px) {
   .introMedia {
     margin-bottom: -60px;
