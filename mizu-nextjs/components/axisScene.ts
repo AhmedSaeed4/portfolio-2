@@ -1,4 +1,5 @@
 import { createPowder } from "./axisPowder"
+import { createSpindrift, frostShader } from "./axisWeather"
 import { createSnow } from "./axisSnow"
 import * as T from "three"
 import { createBeads } from "./axisPhysics"
@@ -58,6 +59,7 @@ const gardenShader = `
 // broad green cast in world space so the daylight stays above the moving arms.
 const glassShader = `
   uniform sampler2D shell, beads, valley;
+  ${frostShader}
   uniform vec2 pointer;
   uniform float hover, winter;
   varying vec3 local, world, surface;
@@ -68,10 +70,11 @@ const glassShader = `
     vec2 uv = .5 + local.xy * (1920./(23.*600.));
     vec3 color = texture2D(shell,uv).rgb;
     vec2 q = local.xy/6.4+.5;
+    float frost = winter>0. ? winter*rime(local,1.-abs(normalize(surface).z)) : 0.;
     vec4 balls = texture2D(beads,q)*.2;
     for(int i=0; i<12; i++) {
       float a = float(i)*2.4;
-      balls += texture2D(beads,q+vec2(cos(a),sin(a))*sqrt(float(i)+1.)*.0027)*(.8/12.);
+      balls += texture2D(beads,q+vec2(cos(a),sin(a))*sqrt(float(i)+1.)*(.0027+.006*frost))*(.8/12.);
     }
     float radius = length(local.xy);
     float rim = 1.-abs(normalize(surface).z);
@@ -93,6 +96,9 @@ const glassShader = `
     color = mix(color,ice,winter);
     float weight = smoothstep(.72,.88,radius)*(1.-rim*.8);
     color = mix(color,balls.rgb/max(.001,balls.a),balls.a*weight*(.98-.11*winter));
+    // Diffuse light through the rime while preserving the centre and print.
+    vec3 powderLight = vec3(.66,.745,.85)+.08*n.y+vec3(.10,.054,.02)*max(0.,-n.x);
+    color = mix(color,powderLight,frost*(.55+.45*smoothstep(.55,1.15,radius)));
     // Glint follows the cursor across the front surface and catches the bevel.
     vec2 d = world.xy - pointer;
     float sheen = exp(-dot(d,d)*.48);
@@ -135,6 +141,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
   }
   const time = {value:0}
   const winter = {value:0}
+  const chill = {value:0}
   const travel = {value:0}
   const wide = {value:garden}
   const valley = {value:garden}
@@ -237,7 +244,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
   const pointer=new T.Vector2()
   const aim=new T.Vector2()
   const body = new T.Mesh(geo,new T.ShaderMaterial({
-    uniforms:{shell:{value:shell},beads:{value:target.texture},valley,winter,hover,pointer:{value:pointer}},
+    uniforms:{shell:{value:shell},beads:{value:target.texture},valley,winter,chill,hover,pointer:{value:pointer}},
     vertexShader:`varying vec3 local, world, surface;
       void main(){
         local=position; world=(modelMatrix*vec4(position,1.)).xyz;
@@ -253,8 +260,10 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
   for(let i=0;i<vertex.count;i++) {
     vertex.setXYZ(i,vertex.getX(i)+.1*normal.getX(i),vertex.getY(i)+.1*normal.getY(i),vertex.getZ(i)+.1*normal.getZ(i))
   }
-  const powder = createPowder(geo, Math.random, matchMedia("(pointer: coarse)").matches)
-  scene.add(body,powder.mesh)
+  const mobile = matchMedia("(pointer: coarse)").matches
+  const powder = createPowder(geo, Math.random, mobile)
+  const wind = createSpindrift(time,winter,mobile)
+  scene.add(body,powder.mesh,wind)
   renderer.setClearColor(0,0)
   const matrix=new T.Matrix4()
   const mouse=new T.Vector2()
@@ -401,6 +410,11 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
     snow.visible=winter.value>0
     snow.material.uniforms.pixels.value=canvas.width*camera.zoom/(width*winterZoom)
     body.position.x=axle*Math.sin(yaw*travel.value)
+    wind.visible=snow.visible
+    wind.position.x=body.position.x
+    wind.material.uniforms.pixels.value=canvas.width*camera.zoom/width
+    if(!winter.value) chill.value=0
+    else if(running) chill.value+= (winter.value-chill.value)*(1-Math.exp(-elapsed*.68))
     if(tracking || active!==-1) {
       if(stage.hasAttribute('data-moving')) projectPointer()
       else updateAim()
@@ -457,6 +471,8 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
     observer.disconnect()
     resize.disconnect()
     for(const mesh of [background,body,spheres]){mesh.geometry.dispose();mesh.material.dispose()}
+    wind.geometry.dispose()
+    wind.material.dispose()
     snow.geometry.dispose()
     snow.material.dispose()
     if(valley.value!==garden) valley.value.dispose()
