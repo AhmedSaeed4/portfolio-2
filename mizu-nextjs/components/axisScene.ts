@@ -20,14 +20,51 @@ const gateWidth = width * 1.125, gateHeight = height * 1.8
 const count = 589
 const speed = Math.PI / 16
 
+// Window centres and pane sizes in the 3024 x 2217 winter render. Keeping the
+// glow in the valley shader makes it follow the same depth warp as the houses.
+const windowShader = `
+  uniform vec3 lights;
+  vec3 windowLight(vec2 delta, vec2 halfSize, vec2 aa) {
+    vec2 edge = abs(delta)-halfSize;
+    vec2 pane = 1.-smoothstep(-aa,aa,edge);
+    float core = pane.x*pane.y;
+    float d2 = dot(delta,delta);
+    float halo = .23*exp(-d2/58.) + .066*exp(-d2/350.);
+    return vec3(.38,.205,.047)*core + vec3(1.,.54,.16)*halo;
+  }
+  vec3 litValley() {
+    vec3 base = texture2D(valley,tex).rgb;
+    vec2 p = vec2(tex.x,1.-tex.y)*vec2(3024.,2217.);
+    vec2 aa = max(vec2(.65),.65*fwidth(p));
+    if(lights.x>0. && abs(p.x-1269.)<58. && abs(p.y-1187.)<41.)
+      base += lights.x*(windowLight(p-vec2(1254.,1187.),vec2(2.1,4.7),aa)
+                      + windowLight(p-vec2(1284.,1188.),vec2(2.1,4.7),aa));
+    if(lights.y>0. && abs(p.x-1861.)<62. && abs(p.y-1252.)<41.)
+      base += lights.y*(windowLight(p-vec2(1842.,1251.),vec2(2.7,4.8),aa)
+                      + windowLight(p-vec2(1881.,1252.),vec2(3.,4.8),aa));
+    if(lights.z>0. && abs(p.x-2107.)<40. && abs(p.y-1194.)<40.)
+      base += lights.z*.72*windowLight(p-vec2(2107.,1194.),vec2(1.5,2.),aa);
+    return base;
+  }
+`
+
+// Hover the whole cabin, including the roof. Depth is sampled at the facade
+// in winter-depth.webp, using the same parallax displacement as the mesh.
+const houses = [
+  {x:1299,y:1164,halfWidth:65,halfHeight:36,depth:183/255},
+  {x:1886,y:1231,halfWidth:67,halfHeight:37,depth:150/255},
+  {x:2084,y:1176,halfWidth:45,halfHeight:27,depth:217/255},
+]
+
 const gardenShader = `
   uniform sampler2D garden, breeze, wide, valley;
   uniform float travel, overscan;
   varying vec2 gardenUV;
   uniform float time;
   varying vec2 tex;
+  ${windowShader}
   void main() {
-    if(travel>=.61){ gl_FragColor=texture2D(valley,tex); return; }
+    if(travel>=.61){ gl_FragColor=vec4(litValley(),1.); return; }
     float phase = time*.72 + gardenUV.x*15.;
     float wind = smoothstep(0.,1.8,time);
     float sway = wind * smoothstep(.45,.8,gardenUV.y) * (.5+.5*sin(phase+sin(phase*.4)));
@@ -146,6 +183,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
   const wide = {value:garden}
   const valley = {value:garden}
   const distanceMap = {value:garden}
+  const lights = new T.Vector3()
   const snow = createSnow(time,winter,gateWidth,gateHeight,distanceMap)
   // Project both the snow and the depth mesh through the same moving
   // camera. At the winter stop they cover the exact Blender frame.
@@ -190,7 +228,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
   // The depth mesh occludes snow. Each flake also tests the full-resolution
   // depth texture to pick up thin branches between grid samples.
   const background = new T.Mesh(new T.PlaneGeometry(gateWidth,gateHeight,360,264),new T.ShaderMaterial({
-    uniforms:{garden:{value:garden},breeze:{value:breeze},time,winter,wide,travel,valley,distanceMap,overscan,look:{value:look}},
+    uniforms:{garden:{value:garden},breeze:{value:breeze},time,winter,wide,travel,valley,distanceMap,overscan,look:{value:look},lights:{value:lights}},
     vertexShader:`
       uniform sampler2D distanceMap;
       uniform vec2 look;
@@ -304,6 +342,24 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
     const turn=yaw*travel.value
     // The front of the glass is 1.1 units forward of its spin axis.
     pivotPoint.x=(aim.x-body.position.x-1.1*Math.sin(turn))/Math.cos(turn)
+  }
+  function updateLights(dt:number) {
+    if(travel.value<.61) {
+      lights.setScalar(0)
+      return
+    }
+    const hovering=tracking && active===-1 && !hoverTarget && fine.matches
+    const x=(aim.x-background.position.x)*winterZoom
+    const y=(aim.y-background.position.y)*winterZoom
+    for(let i=0;i<houses.length;i++) {
+      const house=houses[i]
+      const px=(.5+(x-look.x*house.depth*.14)/gateWidth)*3024
+      const py=(.5-(y-look.y*house.depth*.08)/gateHeight)*2217
+      const over=hovering && Math.abs(px-house.x)<house.halfWidth && Math.abs(py-house.y)<house.halfHeight
+      const current=lights.getComponent(i)
+      const level=T.MathUtils.damp(current,over ? 1 : 0,over ? 7 : 4.5,dt)
+      lights.setComponent(i,!over && level<.001 ? 0 : level)
+    }
   }
   function onGlass(){
     // The camera is orthographic. Test in pivot coordinates without
@@ -421,6 +477,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
     }
     if(active===-1 && running) angle+=direction*speed*(1-.82*winter.value)*elapsed*T.MathUtils.smoothstep(time.value,0,1.4)
     hoverTarget=active!==-1 || (tracking && onGlass()) ? 1 : 0
+    updateLights(dt)
     if (canvas.hasAttribute("data-glass")!==!!hoverTarget) canvas.toggleAttribute("data-glass",!!hoverTarget)
     const blend=1-Math.exp(-dt*9)
     hover.value+=(hoverTarget-hover.value)*blend
