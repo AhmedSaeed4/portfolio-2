@@ -1,0 +1,131 @@
+import { useEffect, useRef } from "react"
+
+// Keep the original WebGL canvas mounted. The media wrapper reserves its
+// place on the page while the stage expands into the viewport.
+export function useSceneView() {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const stage = ref.current!
+    const slot = stage.parentElement!
+    const canvas = stage.querySelector("canvas")!
+    const close = stage.querySelector<HTMLButtonElement>("[data-exit]")!
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)")
+    const events = new AbortController()
+    const options = {signal: events.signal}
+    let animation: Animation | undefined
+    let active = false, closing = false, ownsScreen = false
+    let tap: PointerEvent | undefined
+    const inert: HTMLElement[] = []
+
+    function bounds(box: DOMRect) {
+      return {
+        top: box.top + "px", left: box.left + "px",
+        width: box.width + "px", height: box.height + "px",
+        borderRadius: getComputedStyle(slot).borderRadius,
+      }
+    }
+    function release() {
+      animation?.cancel()
+      animation = undefined
+      active = closing = false
+      delete stage.dataset.active
+      delete stage.dataset.moving
+      delete stage.dataset.immersed
+      delete stage.dataset.lenisPrevent
+      stage.removeAttribute("role")
+      stage.removeAttribute("aria-modal")
+      for (const node of inert) node.inert = false
+      inert.length = 0
+      if (ownsScreen && document.fullscreenElement === document.documentElement) {
+        void document.exitFullscreen().catch(() => {})
+      }
+      ownsScreen = false
+    }
+    function transition(from: Keyframe, to: Keyframe) {
+      animation?.cancel()
+      stage.dataset.moving = ""
+      animation = stage.animate([from, to], {
+        duration: reduced.matches ? 0 : closing ? 760 : 1100,
+        easing: "cubic-bezier(.65,0,.16,1)", fill: "both",
+      })
+      animation.onfinish = () => {
+        if (closing) {
+          release()
+          canvas.focus({preventScroll:true})
+        } else {
+          animation?.cancel()
+          animation = undefined
+          delete stage.dataset.moving
+        }
+        canvas.dispatchEvent(new Event("viewresize"))
+      }
+    }
+    function enter() {
+      if (active) return
+      const from = bounds(slot.getBoundingClientRect())
+      active = true
+      stage.dataset.active = ""
+      stage.dataset.immersed = ""
+      stage.dataset.lenisPrevent = ""
+      stage.setAttribute("role", "dialog")
+      stage.setAttribute("aria-modal", "true")
+      canvas.focus({preventScroll:true})
+      // Disable page controls outside the scene, including the chat launcher.
+      for (let node: HTMLElement = stage; node.parentElement && node !== document.body; node = node.parentElement) {
+        for (const sibling of node.parentElement.children) {
+          if (sibling instanceof HTMLElement && sibling !== node && !sibling.inert && !sibling.matches("script,style,link")) {
+            sibling.inert = true
+            inert.push(sibling)
+          }
+        }
+      }
+      transition(from, {top:"0px",left:"0px",width:"100%",height:"100%",borderRadius:"0px"})
+      // Some mobile browsers only support video fullscreen. In that case
+      // the same animation still fills the visible browser viewport.
+      if (document.fullscreenEnabled && !document.fullscreenElement) {
+        ownsScreen = true
+        document.documentElement.requestFullscreen().then(() => {
+          if ((!active || closing) && document.fullscreenElement === document.documentElement) {
+            void document.exitFullscreen().catch(() => {})
+          }
+        }).catch(() => { ownsScreen = false })
+      }
+    }
+    function leave() {
+      if (!active || closing) return
+      closing = true
+      delete stage.dataset.immersed
+      const from = bounds(stage.getBoundingClientRect())
+      from.borderRadius = getComputedStyle(stage).borderRadius
+      transition(from, bounds(slot.getBoundingClientRect()))
+      if (ownsScreen && document.fullscreenElement === document.documentElement) {
+        void document.exitFullscreen().catch(() => {})
+      }
+    }
+    // Glass grabs are consumed on the canvas before bubbling to this stage.
+    stage.addEventListener("pointerdown", e => {
+      tap = !active && e.isPrimary && e.button === 0 && e.target === canvas && !e.defaultPrevented ? e : undefined
+    }, options)
+    stage.addEventListener("pointermove", e => {
+      if (tap && Math.hypot(e.clientX-tap.clientX,e.clientY-tap.clientY)>7) tap = undefined
+    }, options)
+    stage.addEventListener("pointercancel", () => { tap = undefined }, options)
+    stage.addEventListener("pointerup", e => {
+      if (tap?.pointerId === e.pointerId && e.target === canvas &&
+          Math.hypot(e.clientX-tap.clientX,e.clientY-tap.clientY)<=7) enter()
+      tap = undefined
+    }, options)
+    canvas.addEventListener("keydown", e => {
+      if (e.key === "Enter") { e.preventDefault(); enter() }
+    }, options)
+    close.addEventListener("click", leave, options)
+    document.addEventListener("keydown", e => {
+      if (active && e.key === "Escape") { e.preventDefault(); leave() }
+    }, options)
+    document.addEventListener("fullscreenchange", () => {
+      if (ownsScreen && !document.fullscreenElement) leave()
+    }, options)
+    return () => { events.abort(); release() }
+  }, [])
+  return ref
+}

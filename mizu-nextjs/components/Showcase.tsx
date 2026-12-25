@@ -6,25 +6,29 @@ import { allWork } from "@/data/projects";
 import { homeContent } from "@/data/home";
 import { workPresentations } from "@/data/work";
 import ProjectArtwork from "@/components/ProjectArtwork";
+import { useSceneView } from "./useSceneView";
 import styles from "./Showcase.module.css";
 
 function AxisCanvas() {
   const ref = useRef<HTMLCanvasElement>(null);
+  const [winter, setWinter] = useState(false);
+  const [scene, setScene] = useState<Awaited<ReturnType<typeof import("./axisScene").startAxis>>>();
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     const canvas = ref.current!;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     let controller: AbortController | undefined;
     function update() {
       controller?.abort();
+      setScene(undefined);
       canvas.style.opacity = "0";
-      canvas.tabIndex = -1;
       if (reduced.matches || !window.WebGL2RenderingContext) return;
       controller = new AbortController();
       const { signal } = controller;
       import("./axisScene").then(async ({ startAxis }) => {
         if (signal.aborted) return;
-        await startAxis(canvas, signal);
-        if (!signal.aborted) canvas.tabIndex = 0;
+        const live = await startAxis(canvas, signal);
+        if (!signal.aborted) setScene(live);
       }).catch(() => {
         if (!signal.aborted) controller?.abort();
       });
@@ -36,11 +40,40 @@ function AxisCanvas() {
       controller?.abort();
     };
   }, []);
-  return <canvas ref={ref} width="1920" height="880" tabIndex={-1}
-    aria-label="MIZU sculpture. Drag to spin or tap to reverse. Arrow keys set direction. Space pauses or resumes." />;
+  useEffect(() => {
+    if (!scene) return;
+    let cancelled = false;
+    scene.setWinter(winter).catch(() => {
+      if (!cancelled) {
+        setFailed(true);
+        setWinter(false);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [scene, winter]);
+
+  return <>
+    {winter && !scene && (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img className={styles.winterStill} src="/axis/winter-still.webp" alt="Mizu sculpture in a snowy valley at sunset"
+        onError={() => { setFailed(true); setWinter(false); }} />
+    )}
+    <canvas ref={ref} width="1920" height="880" tabIndex={0}
+      aria-label="MIZU sculpture. Tap the scenery or press Enter to enter fullscreen. Escape exits. Drag to spin or tap to reverse. Arrow keys set direction. Space pauses or resumes." />
+    <button type="button" className={styles.season} data-winter={winter || undefined}
+      aria-label={winter ? "Switch to garden" : "Switch to winter"}
+      onClick={() => { setFailed(false); setWinter(!winter); }}>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        {winter ? <path d="M4 20 15 9M6 18C-1 5 14 6 21 3c-1 7-1 20-15 15Z" />
+          : [0,60,120].map(angle => <path key={angle} transform={`rotate(${angle} 12 12)`} d="M12 2v20M9 4l3 3 3-3M9 20l3-3 3 3" />)}
+      </svg>
+      {failed ? "Retry winter" : winter ? "Garden" : "Winter"}
+    </button>
+  </>;
 }
 
 export default function Showcase() {
+  const stage = useSceneView();
   const projects = homeContent.projects.map((slug) => allWork.find((project) => project.slug === slug)).filter((project) => project !== undefined);
   const [selectedProject, setSelectedProject] = useState(0);
   const activeProject = projects[selectedProject];
@@ -48,9 +81,16 @@ export default function Showcase() {
     <section className={styles.introduction} aria-labelledby="home-intro-title">
       <h2 id="home-intro-title" className="sr-only">{homeContent.title}</h2>
       <div className={styles.introMedia}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/glasshouse-front.webp" alt="Translucent MIZU sculpture filled with dark beads in front of backlit foliage" width="1920" height="880" decoding="async" />
-        <AxisCanvas />
+        <div ref={stage} className={styles.stage} aria-label="MIZU interactive scene">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/glasshouse-front.webp" alt="Translucent MIZU sculpture filled with dark beads in front of backlit foliage" width="1920" height="880" decoding="async" />
+          <AxisCanvas />
+          <button type="button" className={styles.exit} aria-label="Exit fullscreen" data-exit="">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+              <path d="M5 5l14 14M19 5 5 19" />
+            </svg>
+          </button>
+        </div>
       </div>
       <div className={styles.introCopy} data-scroll-reveal="text">
         <p className={styles.introStatement}>{homeContent.statement.map((part, index) => part.emphasis ? <strong key={index}>{part.text}</strong> : <span key={index}>{part.text}</span>)}</p>
