@@ -7,11 +7,15 @@ import { homeContent } from "@/data/home";
 import { workPresentations } from "@/data/work";
 import ProjectArtwork from "@/components/ProjectArtwork";
 import { useSceneView } from "./useSceneView";
+import type { House } from "./axisFlight";
 import styles from "./Showcase.module.css";
 
 function AxisCanvas() {
   const ref = useRef<HTMLCanvasElement>(null);
   const [winter, setWinter] = useState(false);
+  const [visit, setVisit] = useState<House>();
+  const [tripError, setTripError] = useState(false);
+  const control = useRef<HTMLButtonElement>(null);
   const [scene, setScene] = useState<Awaited<ReturnType<typeof import("./axisScene").startAxis>>>();
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -20,6 +24,7 @@ function AxisCanvas() {
     let controller: AbortController | undefined;
     function update() {
       controller?.abort();
+      setVisit(undefined);
       setScene(undefined);
       canvas.style.opacity = "0";
       if (reduced.matches || !window.WebGL2RenderingContext) return;
@@ -28,7 +33,7 @@ function AxisCanvas() {
       import("./axisScene").then(async ({ startAxis }) => {
         if (signal.aborted) return;
         const live = await startAxis(canvas, signal);
-        if (!signal.aborted) setScene(live);
+        if (!signal.aborted) { setVisit(undefined); setScene(live); }
       }).catch(() => {
         if (!signal.aborted) controller?.abort();
       });
@@ -52,23 +57,78 @@ function AxisCanvas() {
     return () => { cancelled = true; };
   }, [scene, winter]);
 
+  useEffect(() => {
+    if (scene || !winter) return;
+    const stage = ref.current!.parentElement!;
+    const still = stage.querySelector<HTMLImageElement>("img[data-valley-still]")!;
+    const hits = stage.querySelectorAll<HTMLButtonElement>("[data-house]");
+    function align() {
+      const {clientWidth:w,clientHeight:h} = still;
+      const [px,py]=getComputedStyle(still).objectPosition.split(" ").map(v=>parseFloat(v)/100);
+      const scale=Math.max(w/3024,h/2217);
+      hits.forEach((hit,i)=>{
+        const x=(w-3024*scale)*px+(i ? 1886 : 1299)*scale;
+        const y=(h-2217*scale)*py+(i ? 1231 : 1164)*scale;
+        const width=Math.max(44,132*scale), height=Math.max(44,74*scale);
+        hit.toggleAttribute("data-edge",x<0 || x>w);
+        hit.style.width=width+"px";
+        hit.style.height=height+"px";
+        hit.style.transform="translate("+(x-width/2)+"px,"+(y-height/2)+"px)";
+      });
+    }
+    const observer=new ResizeObserver(align);
+    observer.observe(still);
+    return () => observer.disconnect();
+  }, [scene,winter]);
+
+  function travelTo(name: House) {
+    setTripError(false);
+    setVisit(name);
+    control.current?.focus({preventScroll:true});
+    scene?.visit(name, (failed) => {
+      setTripError(failed);
+      setVisit(undefined);
+    });
+  }
+
   return <>
     {winter && !scene && (
       // eslint-disable-next-line @next/next/no-img-element
-      <img className={styles.winterStill} src="/axis/winter-still.webp" alt="Mizu sculpture in a snowy valley at sunset"
+      <img data-valley-still="" className={styles.winterStill} src="/axis/winter-still.webp" alt="Mizu sculpture in a snowy valley at sunset"
         onError={() => { setFailed(true); setWinter(false); }} />
     )}
     <canvas ref={ref} width="1920" height="880" tabIndex={0}
       aria-label="MIZU sculpture. Tap the scenery or press Enter to enter fullscreen. Escape exits. Drag to spin or tap to reverse. Arrow keys set direction. Space pauses or resumes." />
-    <button type="button" className={styles.season} data-winter={winter || undefined}
-      aria-label={winter ? "Switch to garden" : "Switch to winter"}
-      onClick={() => { setFailed(false); setWinter(!winter); }}>
+    {!scene && visit && (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img className={styles.arrival} src={`/axis/flight/${visit}.webp`} alt={visit === "cottage" ? "Red cottage" : "Timber lodge"}
+        style={{objectPosition:visit === "cottage" ? "42% center" : "54% center"}}
+        onError={()=>{setTripError(true);setVisit(undefined);}} />
+    )}
+    <button ref={control} type="button" className={styles.season} data-winter={winter || undefined} data-visit={visit}
+      aria-label={visit ? "Back to valley" : winter ? "Switch to garden" : "Switch to winter"}
+      onClick={() => {
+        if (visit) {
+          if (scene) scene.back();
+          else setVisit(undefined);
+          return;
+        }
+        setTripError(false);
+        setFailed(false);
+        setWinter(!winter);
+      }}>
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        {winter ? <path d="M4 20 15 9M6 18C-1 5 14 6 21 3c-1 7-1 20-15 15Z" />
+        {visit ? <path d="m15 5-7 7 7 7" /> : winter ? <path d="M4 20 15 9M6 18C-1 5 14 6 21 3c-1 7-1 20-15 15Z" />
           : [0,60,120].map(angle => <path key={angle} transform={`rotate(${angle} 12 12)`} d="M12 2v20M9 4l3 3 3-3M9 20l3-3 3 3" />)}
       </svg>
-      {failed ? "Retry winter" : winter ? "Garden" : "Winter"}
+      {visit ? "Back to valley" : failed ? "Retry winter" : winter ? "Garden" : "Winter"}
     </button>
+    {(["cottage","lodge"] as const).map((name,index) => (
+      <button type="button" key={name} className={styles.house} data-house={name}
+        data-static={!scene || undefined} hidden={!winter || !!visit}
+        onClick={()=>travelTo(name)} aria-label={index ? "Visit timber lodge" : "Visit red cottage"} />
+    ))}
+    {tripError && <span className={styles.tripError} role="status">Couldn’t load that route. Tap the house to retry.</span>}
   </>;
 }
 

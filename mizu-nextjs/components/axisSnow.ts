@@ -1,72 +1,49 @@
 import * as T from "three"
 
-// A single depth-tested draw. Flakes behind the glass are occluded by the
-// sculpture, while nearer flakes drift across it, increasingly out of focus.
-export function createSnow(
-  time: T.IUniform<number>, winter: T.IUniform<number>,
-  width: number, height: number, distanceMap: T.IUniform<T.Texture>
-) {
-  const count = 8650
-  const positions = new Float32Array(count * 3)
-  const seeds = new Float32Array(count * 2)
-  for (let i = 0; i < count; i++) {
-    positions[i * 3] = Math.random()
-    positions[i * 3 + 1] = Math.random()
-    positions[i * 3 + 2] = Math.random() ** 2.7
-    seeds[i * 2] = Math.random()
-    seeds[i * 2 + 1] = Math.random()
-  }
-  const geometry = new T.BufferGeometry()
-  geometry.setAttribute("position", new T.BufferAttribute(positions, 3))
-  geometry.setAttribute("seed", new T.BufferAttribute(seeds, 2))
-  const material = new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    uniforms: { time, winter, distanceMap, size: { value: new T.Vector2(width, height) }, pixels: { value: 1 } },
-    vertexShader: `
-      uniform float time, pixels;
-      uniform vec2 size;
-      attribute vec2 seed;
-      uniform sampler2D distanceMap;
+// World-space snow recycles outside the frustum. The camera overtakes the
+// flakes during a flight, with the far limit tracking the approaching facade.
+export function createSnow(time:T.IUniform<number>, winter:T.IUniform<number>) {
+  const count=28500 + 18000
+  const positions=new Float32Array(count*3)
+  for(let i=0;i<positions.length;i++) positions[i]=Math.random()
+  const geometry=new T.BufferGeometry()
+  geometry.setAttribute("position",new T.BufferAttribute(positions,3))
+  const material=new T.ShaderMaterial({
+    transparent:true, depthWrite:false,
+    uniforms:{time,winter,range:{value:54},pixels:{value:1}},
+    vertexShader:`
+      uniform float time,pixels,range;
       varying vec2 streak;
       varying float opacity, softness, radius, rotation, shape;
-
-      // Integrate the same path twice over a short virtual shutter interval.
-      // The long waves affect groups of flakes, the local eddies vary by flake.
-      vec2 path(float t, float depth) {
-        float phase = seed.x * 6.283185;
-        float speed = (.36 + 1.68 * depth) * (.69 + .65 * seed.y);
-        float fall = t * speed;
-        float wave = phase + t * (.8 + seed.y * 1.6);
-        float y = position.y * (size.y + 1.) - fall + .042 * sin(wave);
-        float gust = .6 * sin(t * .69 + position.y * 2. + depth * 2.)
-                   + .24 * sin(t * 1.13 + position.x * 5. + depth * 4.);
-        float sway = .11 * sin(wave) + .042 * cos(1.73 * wave + phase);
-        float x = position.x * (size.x + 1.) + (.28 * t + gust + sway) * (.24 + 1.23 * depth);
-        return vec2(x,y);
-      }
       void main() {
-        float depth = position.z;
-        vec2 current = path(time,depth);
-        vec2 xy = mod(current,size + 1.) - .5 * (size + 1.);
-        vec2 motion = (current - path(time - .014,depth)) * vec2(1.,-1.) * pixels;
-        float nearLens = smoothstep(.79, 1., depth);
-        softness = nearLens + .27 * (1. - smoothstep(.04,.41,depth));
-        float diameter = (.009 + depth * .025) * (.55 + seed.y) * pixels;
-        float focus = max(1.15, diameter) + pixels * (.14 * nearLens * nearLens + .003);
-        gl_PointSize = ceil(1.55 * focus + length(motion));
-        streak = motion / gl_PointSize;
-        radius = focus / gl_PointSize;
-        rotation = time * (seed.y * 3. - 1.5) + seed.x * 41.;
-        shape = seed.y;
-        opacity = (.32 + .45 * seed.x) * (1. - .82 * nearLens);
-        opacity *= clamp(diameter / 1.45, .19, 1.) * (.86 + .14 * sin(rotation));
-        // Compare against the Blender camera depth pass before rasterization.
-        float obstacle = texture2D(distanceMap, xy / size + .5).r;
-        float distanceToCamera = max(0., .016 + .62 * (.53 - depth));
-        opacity *= 1. - smoothstep(obstacle, obstacle + .014, distanceToCamera);
-        opacity *= smoothstep(-size.y * .5, -size.y * .26, xy.y);
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(xy, mix(-7., 6.2, depth), 1.);
+        vec2 seed=fract(position.xy*vec2(247.3,153.62));
+        float wave=seed.y*6.283+time*(.75+seed.x);
+        // Use a second, finer field near the cabins. Both fields stay in
+        // world space as the camera advances, so the flakes don't stretch.
+        float approach=1.-smoothstep(10.,54.,range);
+        bool fine=gl_VertexID>=28500;
+        vec3 span=vec3(58.,66.,38.)*(fine ? .36 : 1.);
+        vec3 drift=vec3(.14*time,.22*time+.28*sin(wave),-time*(.28+.53*seed.x)+.08*cos(wave));
+        vec3 origin=cameraPosition-span*vec3(.966,.591,.5);
+        vec3 p=origin+mod(position*span+drift-origin,span);
+        vec4 mv=viewMatrix*vec4(p,1.);
+        gl_Position=projectionMatrix*mv;
+        float d=max(1.,-mv.z);
+        float density=.5*pixels*projectionMatrix[0][0]/d;
+        float nearLens=1.-smoothstep(2.,10.,d);
+        vec2 motion=vec2(.2+.22*cos(wave),.3+.52*seed.x)*.012*density;
+        float diameter=(.005+.014*seed.y)*density*(fine ? .5 : 1.);
+        float focus=max(1.24,diameter)+pixels*.009*nearLens;
+        gl_PointSize=min(42.,ceil(1.55*focus+length(motion)));
+        streak=motion/gl_PointSize;
+        radius=focus/gl_PointSize;
+        rotation=time*(seed.y*3.-1.5)+seed.x*41.;
+        shape=seed.y;
+        softness=nearLens+.25*smoothstep(20.,50.,d);
+        opacity=(.37+.46*seed.x)*(1.-.81*nearLens)*clamp(diameter,.24,1.);
+        opacity*=fine ? approach : 1.-.65*approach;
+        float limit=min(fine ? 18. : 54.,range);
+        opacity*=smoothstep(1.,3.,d)*(1.-smoothstep(.8*limit,limit,d));
       }`,
     fragmentShader: `
       uniform float winter;

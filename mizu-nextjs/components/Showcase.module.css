@@ -52,6 +52,8 @@
 }
 @media (max-width:600px) { .season { min-width: 92px; padding-inline: 10px; gap: 6px; font-size: 13px; } }
 .season:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.stage[data-loading] .season svg { animation: route-loading 1s ease-in-out infinite alternate; }
+@keyframes route-loading { to { opacity: .28; } }
 @media (hover:hover) and (pointer:fine) { .season:hover { background: #081423; } }
 .introMedia canvas:focus-visible { outline: 2px solid white; outline-offset: -5px; }
 @media (max-width:860px) { .introMedia img,.introMedia canvas { object-position: 96% center; } }
@@ -127,6 +129,29 @@
 @media (max-width:600px) { .serviceList { grid-template-columns: 1fr; gap: 28px; } }
 
 .stage { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
+
+/* Invisible hit regions stay on the projected houses. Only keyboard focus
+   needs an outline. Mouse feedback is the existing window light shader. */
+.house {
+  position: absolute; top: 0; left: 0; z-index: 1; background: transparent;
+  border: 0; padding: 0; visibility: hidden; touch-action: pan-y pinch-zoom;
+}
+.stage[data-valley] .house:not([data-edge]), .house[data-static]:not([data-edge]) { visibility: visible; }
+.house:focus-visible { outline: 2px solid white; border-radius: 4px; }
+@media (hover:hover) and (pointer:fine) {
+  .stage .house { cursor: pointer; }
+  :global(body):has(.stage .house:hover) :global(.mix-blend-difference) { visibility: hidden; }
+}
+@media (min-width:861px) {
+  .introduction:has(.season[data-winter]) :is(.introCopy,.capabilities) { pointer-events: none; }
+  .introduction:has(.season[data-winter]) .introCopy > a { pointer-events: auto; }
+}
+.tripError { position: absolute; top: calc(var(--intro-padding) + 50px); left: var(--intro-padding); background: #081423; padding: 8px; color: white; font-size: 13px; z-index: 1; }
+.introMedia img.arrival { position: absolute; inset: 0; animation: none; }
+.introduction:has([data-visit]) :is(.introCopy,.capabilities) { opacity: 0; visibility: hidden; pointer-events: none; }
+.stage:has(.season[data-visit])::after { opacity: 0; transition-duration: .45s; }
+.introMedia:has([data-visit]) { mask-image: none; }
+
 .exit { display: none; left: auto; right: max(var(--intro-padding), env(safe-area-inset-right)); min-width: 44px; padding: 0; }
 .exit:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 :global(html):has(.stage[data-active]) { overflow: hidden; overscroll-behavior: none; }
@@ -142,7 +167,7 @@
 .stage[data-active] canvas:focus-visible { outline: none; }
 .stage[data-immersed] img.winterStill { object-position: 50% center; }
 @media (max-aspect-ratio: 1/1) {
-  .stage[data-immersed] img.winterStill { object-position: 80% center; }
+  .stage[data-immersed] img.winterStill { object-position: 62% center; }
 }
 .introduction:has(.stage[data-active]) :is(.introCopy,.capabilities) {
   z-index: 3; pointer-events: none; transition: opacity .26s ease .44s;
