@@ -1,5 +1,5 @@
 import { createPowder } from "./axisPowder"
-import { createSpindrift, frostShader } from "./axisWeather"
+import { createFrost, createSpindrift, frostShader } from "./axisWeather"
 import { createSnow } from "./axisSnow"
 import * as T from "three"
 import { createBeads } from "./axisPhysics"
@@ -141,7 +141,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
   }
   const time = {value:0}
   const winter = {value:0}
-  const chill = {value:0}
+  const frost = createFrost()
   const travel = {value:0}
   const wide = {value:garden}
   const valley = {value:garden}
@@ -244,7 +244,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
   const pointer=new T.Vector2()
   const aim=new T.Vector2()
   const body = new T.Mesh(geo,new T.ShaderMaterial({
-    uniforms:{shell:{value:shell},beads:{value:target.texture},valley,winter,chill,hover,pointer:{value:pointer}},
+    uniforms:{shell:{value:shell},beads:{value:target.texture},valley,winter,chill:frost.chill,hover,pointer:{value:pointer}},
     vertexShader:`varying vec3 local, world, surface;
       void main(){
         local=position; world=(modelMatrix*vec4(position,1.)).xyz;
@@ -262,7 +262,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
   }
   const mobile = matchMedia("(pointer: coarse)").matches
   const powder = createPowder(geo, Math.random, mobile)
-  const wind = createSpindrift(time,winter,mobile)
+  const {wind,update:updateWind} = createSpindrift(time,winter,mobile)
   scene.add(body,powder.mesh,wind)
   renderer.setClearColor(0,0)
   const matrix=new T.Matrix4()
@@ -413,8 +413,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
     wind.visible=snow.visible
     wind.position.x=body.position.x
     wind.material.uniforms.pixels.value=canvas.width*camera.zoom/width
-    if(!winter.value) chill.value=0
-    else if(running) chill.value+= (winter.value-chill.value)*(1-Math.exp(-elapsed*.68))
+    if(wind.visible) updateWind()
     if(tracking || active!==-1) {
       if(stage.hasAttribute('data-moving')) projectPointer()
       else updateAim()
@@ -426,6 +425,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
     const blend=1-Math.exp(-dt*9)
     hover.value+=(hoverTarget-hover.value)*blend
     pointer.lerp(aim,blend)
+    frost.update(running || active!==-1 ? elapsed : 0,winter.value,angle-body.rotation.z)
     // The mount turns, while the local Z axis keeps spinning.
     body.rotation.set(
       -.021*look.y-T.MathUtils.clamp(pointer.y,-3,3)*hover.value*.009,

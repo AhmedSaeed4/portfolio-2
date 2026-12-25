@@ -30,62 +30,107 @@ export const frostShader = `
     float crystal = smoothstep(.24,.47,veins)*.19 + (dust-.5)*.29;
     float front = .56*lip + .82*patches + .16*rim;
     float frozen = smoothstep(.92-.5*chill,1.39-.5*chill,front+crystal);
-    return chill * (.042+.11*patches+frozen*(.19+.21*dust)) * (1.-.39*rim);
+    return .79 * chill * (.042+.11*patches+frozen*(.19+.21*dust)) * (1.-.39*rim);
   }
 `
 
-// Fine windborne powder occupies the air close to the rotor. Each gust
-// carries both soft, diffuse powder and individual, faster specks of ice.
+// Track signed angular speed briefly so a single pixel of jitter or a
+// direction toggle can't clear the glass. A flick can finish between frames.
+export function createFrost() {
+  const chill={value:0}
+  let velocity=0, clearing=0, thawed=false
+  function update(dt:number, winter:number, rotation:number) {
+    if(winter<=0) {
+      chill.value=velocity=clearing=0
+      thawed=false
+      return
+    }
+    if(dt<=0) return
+    velocity+=(rotation/dt-velocity)*(1-Math.exp(-dt/.09))
+    if(Math.abs(velocity)>3.2) {
+      clearing=.55
+      thawed=true
+    }
+    if(clearing>0) {
+      chill.value*=Math.exp(-dt*14)
+      clearing=Math.max(0,clearing-dt)
+    } else {
+      const rate=thawed ? .26 : .68
+      chill.value+=(winter-chill.value)*(1-Math.exp(-dt*rate))
+    }
+  }
+  return {chill,update}
+}
+
+// Four independent packets share a draw. Two pass near the sculpture and
+// the others skim different parts of the valley. Reposition only at zero
+// opacity, including when a frame straddles the end of a gust.
 export function createSpindrift(time:T.IUniform<number>, winter:T.IUniform<number>, mobile:boolean) {
-  const count=mobile ? 1040 : 2150
+  const count=mobile ? 680 : 1400
+  const packets=Array.from({length:4},()=>new T.Vector4())
+  const paths=Array.from({length:4},()=>new T.Vector4())
+  function update() {
+    for(let i=0;i<packets.length;i++) {
+      const packet=packets[i]
+      if(time.value<packet.x+packet.y) continue
+      const near=i<2
+      const initial=packet.y===0
+      const duration=3.2+Math.random()*2.1
+      const delay=initial ? i*.83-.9 : .8+Math.random()*4.2
+      const offset=near ? Math.random()*6-3 : Math.random()*49-43
+      const height=near ? Math.random()*7-3.5 : Math.random()*17-9
+      packet.set(time.value+delay,duration,offset,height)
+      paths[i].set(4.1+Math.random()*2.7,Math.random()*.38-.19,
+        Math.random()*6.28,(near ? .8 : .38)*(.76+Math.random()*.44))
+    }
+  }
   const geometry=new T.BufferGeometry()
   const seeds=new Float32Array(count*3)
   for(let i=0;i<seeds.length;i++) seeds[i]=Math.random()
   geometry.setAttribute("position",new T.BufferAttribute(seeds,3))
   const material=new T.ShaderMaterial({
     transparent:true, depthWrite:false,
-    uniforms:{time,winter,pixels:{value:1}},
+    uniforms:{time,winter,packets:{value:packets},paths:{value:paths},pixels:{value:1}},
     vertexShader:`
       uniform float time, pixels, winter;
+      uniform vec4 packets[4], paths[4];
       varying float opacity, mist;
       varying vec2 trail;
 
-      // Integrate the wind speed analytically. The packet and its wake
-      // travel together, with small eddies changing across the depth.
-      vec3 flow(float t, out float intensity) {
+      vec3 flow(float t,vec4 packet,vec4 path,out float intensity) {
         float layer = position.z * 2. - 1.;
         float phase = position.y * 6.283185;
-        float speed = 4.8 + .72*layer;
-        float x = mod(position.x*30. + speed*t - 1.35*cos(t*1.51),30.)-15.;
-        float arrival = t - x/5.6;
-        float pulse = .5+.5*sin(1.51*arrival+.85*sin(.67*arrival)+.32*layer);
-        float gust = smoothstep(.27,.96,pulse);
-        float bend = sin(.55*x-1.24*t+layer*1.3);
-        float swirl = sin(1.04*x-2.7*t+phase*.23+layer*3.);
-        float y = 2.4*sin(.83*arrival+layer*2.3)+.69*bend+.26*swirl;
-        y += (.36+.85*position.x)*cos(phase) + .14*sin(phase*23.+t);
+        float age = (t-packet.x)/packet.y;
+        float seed = path.z;
+        float along = (fract(position.x*4.)-.5)*13.;
+        float x = packet.z + (age-.5)*packet.y*(path.x+.78*layer) + along;
+        float bend = sin(.55*x-1.24*t+layer*1.3+seed);
+        float swirl = sin(1.04*x-2.7*t+phase*.23+layer*3.+seed);
+        float y = packet.w + (x-packet.z)*path.y + 1.25*layer + .78*bend+.32*swirl;
+        y += (.6+.7*age)*cos(phase) + .15*sin(phase*23.+t);
         float z = 4.*layer + .28*sin(phase+1.4*t);
-        float deflect = exp(-.094*x*x);
-        // Split the flow in front of and behind the glass, curl it back
-        // together on the lee side. Depth testing hides the far stream.
+        float deflect = exp(-.094*x*x-.055*y*y);
         float side = layer<0. ? -1. : 1.;
         z = mix(z,side*(2.25+abs(z)*.65),deflect);
         y += deflect*(.85*tanh(y)+.33*swirl);
-        float wake = smoothstep(0.,3.,x)*exp(-.034*x*x);
+        float wake = smoothstep(0.,3.,x)*exp(-.034*x*x-.05*y*y);
         y += wake*.75*cos(t*2.34-layer*4.-x*.83);
-        intensity = (.09+.91*gust)*(.66+.34*bend)* (1.-smoothstep(6.,14.,abs(x)));
+        float envelope = smoothstep(0.,.31,age)*(1.-smoothstep(.62,1.,age));
+        intensity = path.w*envelope*(.67+.33*bend)*(1.-smoothstep(3.,6.5,abs(along)));
         return vec3(x,y,z);
       }
       void main() {
+        int id = int(position.x*4.);
+        vec4 packet=packets[id], path=paths[id];
         float power, previous;
-        vec3 p = flow(time,power);
-        vec3 delta = p-flow(time-.016,previous);
-        mist = step(.82,fract(position.x*347.));
+        vec3 p = flow(time,packet,path,power);
+        vec3 delta = p-flow(time-.016,packet,path,previous);
+        mist = step(.86,fract(position.x*347.));
         float seed = fract(position.y*51.31);
-        float size = mix(max(1.35,(.033+.047*seed)*pixels),(1.16+1.86*seed)*pixels,mist);
+        float size = mix(max(1.35,(.033+.047*seed)*pixels),(1.08+1.45*seed)*pixels,mist);
         gl_PointSize = ceil(size+min(length(delta.xy),.3)*pixels);
         trail = (1.-mist)*delta.xy*vec2(1.,-1.)*pixels/gl_PointSize;
-        opacity = winter*power*mix(.19+.4*seed,.024+.026*seed,mist);
+        opacity = winter*power*mix(.17+.37*seed,.014+.018*seed,mist);
         gl_Position = projectionMatrix*modelViewMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
@@ -102,5 +147,5 @@ export function createSpindrift(time:T.IUniform<number>, winter:T.IUniform<numbe
   })
   const wind=new T.Points(geometry,material)
   wind.frustumCulled=false
-  return wind
+  return {wind, update}
 }
