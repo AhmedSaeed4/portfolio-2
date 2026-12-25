@@ -24,7 +24,7 @@ function powderMaterial() {
       void main(){
         vec3 n=normalize(surface);
         float sky=smoothstep(-.8,1.,dot(n,normalize(vec3(-.26,.94,.30))));
-        vec3 light=mix(vec3(.36,.44,.56),vec3(.735,.805,.9),sky);
+        vec3 light=mix(vec3(.48,.56,.67),vec3(.705,.775,.875),sky);
         light+=vec3(.045,.024,.01)*max(0.,-n.x);
         vec3 bank=mix(vec3(.29,.362,.47),vec3(.368,.455,.58),sky);
         gl_FragColor=vec4(mix(light,bank,shade),1.);
@@ -35,7 +35,7 @@ function powderMaterial() {
 function grain() {
   return {
     p:new T.Vector3(), v:new T.Vector3(), radius:0, inverseMass:0,
-    friction:0, age:0, displaced:false, touched:false, settled:false,
+    surface:new T.Vector3(), friction:0, age:0, displaced:false, touched:false, settled:false,
   }
 }
 type Grain = ReturnType<typeof grain>
@@ -48,7 +48,7 @@ function impulse(relative:T.Vector3, normal:T.Vector3, friction:number, bond:num
   relative.addScaledVector(normal,-vn)
   const tangent = relative.length()
   const grip = (bond-vn)*friction
-  const fraction = tangent <= grip ? 1 : .64*grip/tangent
+  const fraction = tangent <= grip ? 1 : .81*grip/tangent
   relative.multiplyScalar(-fraction).addScaledVector(normal,-vn)
   return true
 }
@@ -74,6 +74,8 @@ export function createPowder(shell:T.BufferGeometry, random=Math.random, mobile=
   debris.frustumCulled=false
   mesh.add(debris)
   const matrix=new T.Matrix4(), scale=new T.Vector3()
+  const orientation=new T.Quaternion(), up=new T.Vector3(0,1,0)
+  const center=new T.Vector3()
   const deposits=new Float32Array(129*129)
   let heights:Int16Array | undefined
   let cursor=0, used=0, snowfall=0, windTime=0
@@ -116,14 +118,14 @@ export function createPowder(shell:T.BufferGeometry, random=Math.random, mobile=
     f.v.set(random()*.44-.16,-2.3-random()*1.5,random()*.3-.15)
     f.radius=(.022+.017*random())*(mobile ? 1.15 : 1)
     f.inverseMass=(.03/f.radius)**3
-    f.friction=.19+.26*random()
+    f.friction=.32+.21*random()
     f.age=0
     f.touched=f.settled=false
   }
 
   // Rounded extruded cross in the moving frame. A smooth union at the
   // inner elbows gives grains a continuous normal between adjacent arms.
-  function glass(f:Grain,dt:number) {
+  function glass(f:Grain,dt:number,correctDrift=true) {
     const {p,v,radius}=f
     local.copy(p).applyMatrix4(inverse)
     const x=abs(local.x),y=abs(local.y),z=abs(local.z)
@@ -145,14 +147,24 @@ export function createPowder(shell:T.BufferGeometry, random=Math.random, mobile=
     normal.set(Math.sign(local.x)*(a*ax+b*bx),Math.sign(local.y)*(a*ay+b*by),Math.sign(local.z)*(a+b)*az)
     normal.normalize()
     contact.copy(local).addScaledVector(normal,-distance)
-    oldContact.copy(contact).applyMatrix4(previous)
+    oldContact.copy(contact).addScaledVector(normal,radius).applyMatrix4(previous)
     contact.applyMatrix4(rotor)
     normal.transformDirection(rotor)
     p.copy(contact).addScaledVector(normal,radius)
-    relative.subVectors(oldContact,contact).divideScalar(dt).add(v)
+    relative.subVectors(oldContact,p).divideScalar(dt).add(v)
     // Local surface roughness stays on the glass through a turn.
     const grip=f.friction*(1+.21*sin(local.x*3+local.z*4)*cos(local.y*4-local.z))
-    if(impulse(relative,normal,grip,0)) v.add(relative)
+    const approach=-relative.dot(normal)
+    if(impulse(relative,normal,grip,0)) {
+      // Integration already moved the grain downhill. Cancel the part of
+      // that displacement resisted by friction after the instant of impact.
+      if(correctDrift && approach>1e-8) {
+        const duration=clamp((radius-distance)/approach,0,dt)
+        p.addScaledVector(relative,duration).addScaledVector(normal,-approach*duration)
+      }
+      v.add(relative)
+    }
+    f.surface.copy(normal)
     f.touched=true
   }
 
@@ -187,8 +199,8 @@ export function createPowder(shell:T.BufferGeometry, random=Math.random, mobile=
         // Weak cohesion between touching snow grains only. A disturbance
         // can break the contact or propagate through the pile.
         relative.subVectors(v,g.v)
-        const bond=f.touched && g.touched ? dt*gravity*.12*(1-smoothstep(gap,0,.005)) : 0
-        if(impulse(relative,normal,.52,bond)) {
+        const bond=f.touched && g.touched ? dt*gravity*.16*(1-smoothstep(gap,0,.005)) : 0
+        if(impulse(relative,normal,.54,bond)) {
           v.addScaledVector(relative,share)
           g.v.addScaledVector(relative,share-1)
         }
@@ -213,8 +225,9 @@ export function createPowder(shell:T.BufferGeometry, random=Math.random, mobile=
       if(f.settled || !f.radius) continue
       const {p,v}=f
       f.age+=dt
+      f.surface.set(0,0,0)
       // Loose aggregates have less drag per unit mass than fresh flakes.
-      const drag=(f.touched ? 1.35 : 7.5)*(.03/f.radius)
+      const drag=(f.touched ? 2.8 : 7.5)*(.03/f.radius)
       v.x+=(wind+.19*sin(p.z*3+p.y*.8+windTime*1.6)-v.x)*dt*drag
       v.y=(v.y-gravity*dt)*(1-drag*dt)
       v.z+=(.15*cos(windTime+p.x)-v.z)*dt*drag
@@ -242,7 +255,7 @@ export function createPowder(shell:T.BufferGeometry, random=Math.random, mobile=
       heads[links[i]]=links[i]=0
       // Neighbours can press a grain back into the glass.
       if(pieces[i].displaced) {
-        glass(pieces[i],dt)
+        glass(pieces[i],dt,false)
         pieces[i].displaced=false
       }
     }
@@ -289,18 +302,20 @@ export function createPowder(shell:T.BufferGeometry, random=Math.random, mobile=
       // Reproject through the Blender lens near the snowbank.
       const ratio=1+(44.35854/(44.35854-.392*p.z)-1)*(1-smoothstep(p.y,-9,-3.7))
       const r=radius*ratio*winter
-      if(!f.touched) scale.setScalar(r*(.08+.59*smoothstep(f.age,0,.45)))
-      else if(settled) scale.set(1.65*r,.44*r,1.5*r)
-      else {
-        // A moving grain exposes less of its spread-out contact patch.
-        const patch=1-smoothstep(f.v.lengthSq(),.01,5)
-        scale.setScalar(.83*r)
-        scale.x+=.57*patch*r
-        scale.y+=.21*patch*r
-        scale.z+=.54*patch*r
+      center.set(p.x*ratio,(p.y-.82/.392)*ratio+.82/.392,Math.max(-2,p.z))
+      if(!settled && f.surface.lengthSq()>.5) {
+        // Spread soft powder into a thin irregular patch, aligned with
+        // the actual contact plane even while the rotor is moving.
+        orientation.setFromUnitVectors(up,f.surface)
+        scale.set(1.65*r,.64*r,1.49*r)
+        center.addScaledVector(f.surface,-.46*r)
+        matrix.compose(center,orientation,scale)
+      } else {
+        const loose=f.touched ? .68 : .08+.54*smoothstep(f.age,0,.45)
+        if(settled) scale.set(1.65*r,.44*r,1.5*r)
+        else scale.setScalar(loose*r)
+        matrix.makeScale(scale.x,scale.y,scale.z).setPosition(center)
       }
-      matrix.makeScale(scale.x,scale.y,scale.z)
-      matrix.setPosition(p.x*ratio,(p.y-.82/.392)*ratio+.82/.392,Math.max(-2,p.z))
       debris.setMatrixAt(count++,matrix)
     }
     debris.count=count

@@ -48,7 +48,10 @@ async function createRig(random, mobile=false) {
     for(let i=0;i<pieces.count;i++) {
       pieces.getMatrixAt(i,matrix)
       const [x,y,z]=matrix.elements.slice(12,15)
-      result.push({x,y,z,r:matrix.elements[5]})
+      const scale=new T.Vector3().setFromMatrixScale(matrix)
+      // Contact patches flatten along their own normal, including on a tilt.
+      const ratio=scale.y/scale.x
+      result.push({x,y,z,r:scale.y,contact:ratio>.32 && ratio<.5,landed:ratio<.32})
     }
     return result
   }
@@ -69,8 +72,8 @@ test('a concentrated stream spills from the tip to a lower arm and the terrain w
   run(8)
   const caught=sample()
   assert.ok(caught.some(p=>Math.abs(p.x)>1.25 && p.y>1 && p.y<1.2))
-  run(11)
-  const floor=sample().filter(p=>p.y< -9 && p.r<.02).map(p=>p.y)
+  run(14)
+  const floor=sample().filter(p=>p.y< -9 && p.landed).map(p=>p.y)
   assert.ok(floor.length>0 && floor.every(y=>y> -14))
   assert.ok(Math.max(...floor)-Math.min(...floor)>.05,'snow follows the uneven bank')
 })
@@ -79,11 +82,11 @@ test('individual grains form thin, uneven patches on the glass',async t=>{
   const {run,sample,rig}=await createRig(seeded(1234))
   t.after(()=>rig.dispose())
   run(7)
-  const grains=sample().filter(p=>p.r>.023 && p.y>1 && p.y<1.17)
+  const grains=sample().filter(p=>p.contact && p.y>1 && p.y<1.17)
   const left=grains.filter(p=>p.x<0).length
   assert.ok(left>0 && left<grains.length)
   assert.ok(Math.abs(2*left-grains.length)>grains.length*.15)
-  const top=sample().filter(p=>Math.abs(p.x)<.7 && p.y>3 && p.r>.023)
+  const top=sample().filter(p=>Math.abs(p.x)<.7 && p.y>3 && p.contact)
   assert.ok(top.length>10)
   assert.ok(top.every(p=>p.y+p.r<3.2),'no continuous thick cap')
   assert.ok(top.some(p=>p.z<-.25) && top.some(p=>p.z>.25))
@@ -103,7 +106,7 @@ test('a steep outer face sheds snow while the recessed corner can hold it',async
     run(.25,body.rotation.z,fps)
     const after=sample()
     // Allow less than one grain radius of settling over a quarter second.
-    const resting=before.filter(p=>p.r>.02 && after.some(q=>
+    const resting=before.filter(p=>p.contact && after.some(q=>
       Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)<.015))
     assert.ok(resting.filter(p=>Math.abs(p.x)<.25 && p.y>1.5 && p.y<2).length>20)
     assert.equal(resting.filter(p=>Math.abs(p.x)>.45 && p.y>1.5 && p.y<2.65).length,0)
@@ -122,8 +125,23 @@ test('a flick dislodges more snow than a gradual turn to the same angle',async t
     run(6)
     run(duration,.22,60)
     run(.35,.22,60)
-    return sample().filter(p=>p.r>.022 && p.y*Math.cos(.22)-p.x*Math.sin(.22)>3.08 &&
+    return sample().filter(p=>p.contact && p.y*Math.cos(.22)-p.x*Math.sin(.22)>3.08 &&
       p.y*Math.cos(.22)-p.x*Math.sin(.22)<3.17).length
   }
   assert.ok(await retained(.15)<await retained(2))
+})
+
+test('powder stays put on a gentle incline after landing',async t=>{
+  const {run,sample,body,rig}=await createRig(seeded())
+  t.after(()=>rig.dispose())
+  const angle=body.rotation.z=.2
+  run(5)
+  const top=sample().filter(p=>p.contact &&
+    p.y*Math.cos(angle)-p.x*Math.sin(angle)>3.08 &&
+    Math.abs(p.x*Math.cos(angle)+p.y*Math.sin(angle))<.61 && Math.abs(p.z)<.6)
+  assert.ok(top.length>10)
+  run(1)
+  const after=sample().filter(p=>p.contact)
+  const stable=top.filter(p=>after.some(q=>Math.hypot(p.x-q.x,p.y-q.y,p.z-q.z)<.002))
+  assert.ok(stable.length>=.8*top.length,'static friction must also correct downhill displacement')
 })
