@@ -552,7 +552,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
     if (tracking) projectPointer()
     const density=Math.min(2,devicePixelRatio)
     // CSS cover crops the 1920:880 canvas on a 16:9 screen. Allow enough
-    // pixels for a full HD view of the 2560px stills when expanded.
+    // pixels for the full 1080p film when expanded.
     const limit=stage.hasAttribute("data-immersed") ? 2560 : 1920
     const w=Math.min(limit,Math.round(Math.max(canvas.clientWidth,canvas.clientHeight*width/height)*density))
     if(w>0 && (canvas.width!==w || canvas.height!==Math.round(w*height/width))) renderer.setSize(w,Math.round(w*height/width),false)

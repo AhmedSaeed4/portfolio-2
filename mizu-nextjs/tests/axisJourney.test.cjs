@@ -18,7 +18,6 @@ async function setup(t, ready = true) {
     present(frame){ this.next(0,{mediaTime:frame/24}) },
   })
   const three = {
-    TextureLoader:class { async loadAsync(src){ return {src,dispose(){}} } },
     VideoTexture:class { dispose(){} },
   }
   const api={}
@@ -33,16 +32,18 @@ async function setup(t, ready = true) {
   return {video,journey,results}
 }
 
-test('flight holds the high-resolution view until the visitor returns',async t=>{
+test('the same video texture survives braking, the hold and the return',async t=>{
   const {video,journey,results}=await setup(t)
   assert.equal(journey.clock,0)
   assert.equal(journey.texture,undefined)
   video.present(172)
+  const approach=journey.texture
+  assert.ok(approach)
   assert.ok(journey.clock<1)
   video.present(175) // a delayed frame callback in the short hold
   assert.equal(video.paused,true)
   assert.equal(journey.clock,1)
-  assert.equal(journey.texture.src,'/axis/flight/lodge-still.webp')
+  assert.equal(journey.texture,approach)
   journey.setVisible(false)
   journey.setVisible(true)
   assert.equal(video.paused,true)
@@ -51,11 +52,29 @@ test('flight holds the high-resolution view until the visitor returns',async t=>
   video.dispatchEvent(new Event('seeked'))
   assert.equal(video.paused,false)
   video.present(181)
+  assert.equal(journey.texture,approach)
   assert.equal(journey.clock,172/173)
   video.present(353)
   assert.equal(journey.clock,0)
   video.dispatchEvent(new Event('ended'))
   assert.deepEqual(results,[false])
+})
+
+test('both rendered camera tracks start on the same overlook and include every frame',()=>{
+  const tracks=['cottage','lodge'].map(name=>require('../public/axis/flight/'+name+'.json'))
+  assert.deepEqual(tracks[0][0],tracks[1][0])
+  for(const poses of tracks){
+    assert.equal(poses.length,174)
+    for(const pose of poses){
+      assert.equal(pose.length,10)
+      assert.ok(pose.every(Number.isFinite))
+      assert.ok(Math.abs(Math.hypot(...pose.slice(3,7))-1)<1e-5)
+      assert.ok(pose[7]>0)
+    }
+    const step=i=>Math.hypot(...poses[i].slice(0,3).map((v,k)=>v-poses[i-1][k]))
+    assert.ok(step(173)<.01)
+    assert.ok(step(173)<step(160))
+  }
 })
 
 test('turning back uses the last presented frame and respects visibility',async t=>{

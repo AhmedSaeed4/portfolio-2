@@ -4,7 +4,7 @@ import type { House } from "./axisFlight"
 // Each movie contains the 174 Cycles frames, a short hold and their
 // reverse. The return can start at any displayed frame, even mid-flight.
 const fps = 24
-const arrival = 173
+export const arrival = 173
 const holdFrames = 6
 const last = 2 * arrival + 1 + holdFrames
 
@@ -16,7 +16,6 @@ export function createJourney(name: House, complete: (error: boolean) => void) {
   video.playsInline = true
   video.preload = "auto"
   let film: T.VideoTexture | undefined
-  let still: T.Texture | undefined
   let phase: "loading" | "in" | "arrived" | "seeking" | "out" = "loading"
   let frame = 0
   let callback: number | undefined
@@ -29,7 +28,6 @@ export function createJourney(name: House, complete: (error: boolean) => void) {
     if (callback !== undefined) video.cancelVideoFrameCallback(callback)
     video.pause()
     film?.dispose()
-    still?.dispose()
     video.removeAttribute("src")
     video.load()
   }
@@ -67,24 +65,13 @@ export function createJourney(name: House, complete: (error: boolean) => void) {
     })
   }
 
-  async function load() {
-    const base = "/axis/flight/" + name
-    // The fast-start MP4 can stream directly from the same origin. Keep
-    // the valley visible while the browser buffers the chosen route.
-    video.src = base + ".mp4"
-    const texture = await new T.TextureLoader().loadAsync(base + "-still.webp")
-    if (signal.aborted) return texture.dispose()
-    still = texture
-    function ready() {
-      if (phase !== "loading" || signal.aborted) return
-      clearTimeout(timeout)
-      film = new T.VideoTexture(video)
-      phase = "in"
-      watch()
-      play()
-    }
-    if (video.readyState >= video.HAVE_FUTURE_DATA) ready()
-    else video.addEventListener("canplay", ready, {once:true, signal})
+  function ready() {
+    if (phase !== "loading" || signal.aborted) return
+    clearTimeout(timeout)
+    film = new T.VideoTexture(video)
+    phase = "in"
+    watch()
+    play()
   }
   video.addEventListener("error", fail, {signal})
   video.addEventListener("waiting", () => {
@@ -97,7 +84,11 @@ export function createJourney(name: House, complete: (error: boolean) => void) {
     if (phase === "out") complete(false)
     else if (phase === "in") display(arrival / fps)
   }, {signal})
-  load().catch(fail)
+  // Stream only the selected path. Keep the last decoded frame on the GPU
+  // while the live weather continues over the stationary camera.
+  video.src = "/axis/flight/" + name + ".mp4"
+  if (video.readyState >= video.HAVE_FUTURE_DATA) ready()
+  else video.addEventListener("canplay", ready, {once:true, signal})
 
   function back() {
     if (phase === "seeking" || phase === "out") return
@@ -130,6 +121,6 @@ export function createJourney(name: House, complete: (error: boolean) => void) {
       if (!video.requestVideoFrameCallback) display(video.currentTime)
       return frame / arrival
     },
-    get texture() { return frame === arrival ? still : frame ? film : undefined }
+    get texture() { return frame ? film : undefined }
   }
 }

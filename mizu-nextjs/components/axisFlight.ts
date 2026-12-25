@@ -1,18 +1,18 @@
-import { createJourney } from "./axisJourney"
+import { arrival, createJourney } from "./axisJourney"
 import * as T from "three"
 
 import cottage from "../public/axis/flight/cottage.json"
 import lodge from "../public/axis/flight/lodge.json"
 
 export type House = "cottage" | "lodge"
-type Pose = [number,number,number,number,number,number,number,number]
-const overscan = .86
-// Blender XYZ coordinates, pitch, yaw, focal length / sensor width, lens shifts.
+const paths = { cottage, lodge }
+// One sample per rendered frame, including the bank, lens shifts and easing.
+// Blender stores quaternions as WXYZ and Three.js expects XYZW.
 // Use the same shifted frustum as Blender, including the off-axis sunset.
-function poseCamera(cam:T.PerspectiveCamera, pose:Pose, w:number, h:number, x=0, y=0) {
-  const [px,py,pz,pitch,yaw,f,sx,sy]=pose
+function poseCamera(cam:T.PerspectiveCamera, pose:number[], w:number, h:number, x=0, y=0) {
+  const [px,py,pz,qw,qx,qy,qz,f,sx,sy]=pose
   cam.position.set(px,py,pz)
-  cam.rotation.set(pitch,0,yaw,"ZXY")
+  cam.quaternion.set(qx,qy,qz,qw).normalize()
   const n=cam.near
   cam.projectionMatrix.makePerspective(
     (sx+x-w/2)*n/f,(sx+x+w/2)*n/f,(sy+y+h/2)*n/f,(sy+y-h/2)*n/f,n,cam.far
@@ -20,17 +20,7 @@ function poseCamera(cam:T.PerspectiveCamera, pose:Pose, w:number, h:number, x=0,
   cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
 }
 
-// The Blender camera tracks share their first key. Only the opening gate
-// needs conversion from the full sensor to the overscanned path.
-function track(keys:number[][]) {
-  const first=keys[0].slice()
-  for(const k of [5,6,7]) first[k]*=overscan
-  return [first,...keys.slice(1)]
-}
-const paths={ cottage:track(cottage), lodge:track(lodge) }
-
-// Sample the original stills and the Cycles frames through the same lens
-// crop as the live geometry. All three sources are already display-referred.
+// The overlook and the film share the same lens crop as the live geometry.
 function createBackdrop(lights:T.Vector2) {
   const material=new T.ShaderMaterial({
     depthWrite:false, depthTest:false,
@@ -95,7 +85,6 @@ export function createFlight(stage:HTMLElement,lights:T.Vector2) {
   const scene=new T.Scene()
   const screen=createBackdrop(lights)
   scene.add(screen)
-  const pose=Array(8).fill(0) as Pose
   let house:House|undefined
   let journey:ReturnType<typeof createJourney>|undefined
   function clear() {
@@ -118,54 +107,35 @@ export function createFlight(stage:HTMLElement,lights:T.Vector2) {
     stage.toggleAttribute("data-loading",!!journey?.loading)
     const movie=journey?.texture
     const path=paths[house??"cottage"]
-    // Build speed early, carry it through the crossing and brake on approach.
+    const pose=path[Math.round(clock*arrival)]
+    // Only the responsive crop is eased here. Flight motion is baked in Blender.
     const p=T.MathUtils.smoothstep(clock,0,1)
-    const side=house==="cottage" ? 1 : -1
-    const step=p*(path.length-1)
-    const i=Math.min(path.length-2,Math.floor(step)), t=step-i
-    for(let k=0;k<8;k++){
-      const a=path[i][k], b=path[i+1][k]
-      const da=i ? (b-path[i-1][k])*.5 : b-a
-      const db=i+2<path.length ? (path[i+2][k]-a)*.5 : b-a
-      pose[k]=a+(b-a)*t*t*(3-2*t)+t*(1-t)*((1-t)*da-t*db)
-    }
     const canvasAspect=1920/880
     const fx=Math.min(1,aspect/canvasAspect), fy=Math.min(1,canvasAspect/aspect)
     const settle=T.MathUtils.smoothstep(p,0,.34)
-    const endWidth=overscan*Math.min(aspect*9/16,1)
+    const endWidth=Math.min(aspect*9/16,1)
     // Preserve the opening view on portrait displays and keep the entire
     // visible crop inside the narrower film gate during the journey.
-    const arc=Math.sin(Math.PI*p)**2
-    const gate=overscan*(1-.155*arc)
-    const w=T.MathUtils.lerp(startWidth,endWidth/(overscan*fx),settle)*gate
+    const w=T.MathUtils.lerp(startWidth,endWidth/fx,settle)
     const h=w/canvasAspect
     // Offset the lens for CSS cover cropping, especially on portrait screens.
     // Frame the selected roof on approach, then settle over the front door.
     const entrance=T.MathUtils.smoothstep(p,.55,1)
     const centre=house==="cottage" ? T.MathUtils.lerp(-.17,-.076,entrance)
                                    : T.MathUtils.lerp(.14,.04,entrance)
-    const focus=centre*overscan*(1-endWidth/overscan)
+    const focus=centre*(1-endWidth)
     const startCentre=startX+(alignX-.5)*(1-fx)*startWidth
-    const x=T.MathUtils.lerp(startCentre*overscan,focus,settle)-(alignX-.5)*(1-fx)*w
-    const y=T.MathUtils.lerp(startY*overscan,(alignY-.5)*(1-fy)*h,settle)
-    // Sweep around the post, dip towards the creek, then bank out around
-    // the willows. The lateral offsets taper to zero at both saved cameras.
-    const bend=arc*Math.sin(3*Math.PI*p)
-    const dodge=side*1.65*bend
-    pose[1]+=dodge
-    pose[2]-=arc*(.55+.65*Math.sin(4*Math.PI*p))
-    const distance=Math.max(10,pose[0]+(side===1 ? 141 : 116))
-    pose[6]-=pose[5]*dodge/distance*.8+side*.048*bend
-    pose[7]-=.022*arc*(1+.5*Math.sin(4*Math.PI*p))
+    const x=T.MathUtils.lerp(startCentre,focus,settle)-(alignX-.5)*(1-fx)*w
+    const y=T.MathUtils.lerp(startY,(alignY-.5)*(1-fy)*h,settle)
+    const distance=Math.max(10,pose[0]+(house==="lodge" ? 116 : 141))
     poseCamera(camera,pose,w,h,x,y)
-    camera.rotateZ(side*.058*arc*Math.cos(3*Math.PI*p))
     camera.updateMatrixWorld()
-    const gateHeight=gate*(movie ? 9/16 : 2217/3024)
+    const gateHeight=movie ? 9/16 : 2217/3024
     const {uniforms}=screen.material
     uniforms.image.value=movie ?? valley
     uniforms.valley.value=!movie
     uniforms.extend.value=T.MathUtils.clamp(h*fy/gateHeight-1,0,.16)
-    uniforms.crop.value.set(w/gate,h/gateHeight,x/gate,y/gateHeight)
+    uniforms.crop.value.set(w,h/gateHeight,x,y/gateHeight)
     return distance
   }
   function dispose() {
