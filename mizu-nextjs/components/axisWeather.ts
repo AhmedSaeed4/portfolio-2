@@ -149,3 +149,57 @@ export function createSpindrift(time:T.IUniform<number>, winter:T.IUniform<numbe
   wind.frustumCulled=false
   return {wind, update}
 }
+
+// These are the chimney mouths in the Blender camera's Z-up coordinate system.
+// A warm wisp rises through the diffuse smoke already lit in the Cycles pass.
+// Its age comes from the weather clock so it keeps moving on the held frame.
+export function createWoodsmoke(time:T.IUniform<number>) {
+  const geometry = new T.InstancedBufferGeometry()
+  const plane = new T.PlaneGeometry(2,2)
+  geometry.setIndex(plane.index)
+  geometry.setAttribute("position",plane.getAttribute("position"))
+  const count = 18
+  geometry.instanceCount = count*2
+  const material = new T.ShaderMaterial({
+    transparent:true, depthWrite:false, depthTest:false,
+    uniforms:{time},
+    vertexShader:`
+      uniform float time;
+      varying vec2 p;
+      varying float opacity, phase;
+      void main() {
+        bool east = gl_InstanceID >= 18;
+        float id = float(gl_InstanceID);
+        float seed = fract(id*.618034);
+        float age = fract(id/18. + time*(east ? .168 : .194) + (east ? .31 : 0.));
+        float wind = time*1.42-4.6*age;
+        vec3 source = east ? vec3(-115.6705,-11.2439,-7.8175)
+                           : vec3(-141.3123,-35.2563,-6.7286);
+        // Follow the same local drift as each differently oriented roof.
+        vec2 drift = vec2(.091*age+.17*age*age,.286*age*age+.045*sin(8.*age));
+        mat2 roof = east ? mat2(.7966,-.7959,.7959,.7966)
+                         : mat2(.7906,1.0319,-1.0319,.7906);
+        vec2 breeze = .085*age*vec2(sin(wind),cos(wind*1.6));
+        vec3 centre = source + vec3(roof*drift+breeze,age*(east ? .91 : 1.053));
+        vec4 view = viewMatrix*vec4(centre,1.);
+        float radius = (.056+.26*age)*(.8+.32*seed);
+        view.xy += position.xy*radius;
+        gl_Position = projectionMatrix*view;
+        phase = seed*6.283+time*.85;
+        p = position.xy;
+        opacity = .061*smoothstep(.02,.21,age)*(1.-smoothstep(.29,1.,age));
+      }`,
+    fragmentShader:`
+      varying vec2 p;
+      varying float opacity, phase;
+      void main() {
+        vec2 q=p+.135*sin(p.yx*4.+phase)+.054*cos(p.xy*8.-phase);
+        float density = exp(-4.*dot(q,q))*(1.-smoothstep(.42,1.,dot(p,p)));
+        gl_FragColor = vec4(.78,.81,.88,opacity*density);
+      }`,
+  })
+  const smoke = new T.Mesh(geometry,material)
+  smoke.frustumCulled = false
+  smoke.renderOrder = -2
+  return smoke
+}

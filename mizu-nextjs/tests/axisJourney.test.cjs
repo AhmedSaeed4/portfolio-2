@@ -39,10 +39,12 @@ test('the same video texture survives braking, the hold and the return',async t=
   video.present(172)
   const approach=journey.texture
   assert.ok(approach)
+  assert.equal(journey.approaching,true)
   assert.ok(journey.clock<1)
   video.present(175) // a delayed frame callback in the short hold
   assert.equal(video.paused,true)
   assert.equal(journey.clock,1)
+  assert.equal(journey.approaching,false)
   assert.equal(journey.texture,approach)
   journey.setVisible(false)
   journey.setVisible(true)
@@ -72,8 +74,12 @@ test('both rendered camera tracks start on the same overlook and include every f
       assert.ok(pose[7]>0)
     }
     const step=i=>Math.hypot(...poses[i].slice(0,3).map((v,k)=>v-poses[i-1][k]))
-    assert.ok(step(173)<.01)
-    assert.ok(step(173)<step(160))
+    // Accelerate from rest and brake continuously over the final second.
+    const peak=Math.max(...poses.slice(1).map((_,i)=>step(i+1)))
+    assert.ok(step(1)<peak*.01)
+    assert.ok(step(173)<peak*.001)
+    for(let i=2;i<=12;i++)assert.ok(step(i)>step(i-1))
+    for(let i=151;i<=173;i++)assert.ok(step(i)<step(i-1))
   }
 })
 
@@ -83,6 +89,7 @@ test('turning back uses the last presented frame and respects visibility',async 
   video.currentTime=70/24
   journey.back()
   journey.back()
+  assert.equal(journey.approaching,false)
   assert.equal(video.currentTime,(353-65)/24)
   journey.setVisible(false)
   video.dispatchEvent(new Event('seeked'))

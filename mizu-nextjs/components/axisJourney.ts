@@ -117,6 +117,7 @@ export function createJourney(name: House, complete: (error: boolean) => void) {
       }
     },
     get loading() { return phase === "loading" },
+    get approaching() { return phase === "in" },
     get clock() {
       if (!video.requestVideoFrameCallback) display(video.currentTime)
       return frame / arrival

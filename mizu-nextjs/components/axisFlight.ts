@@ -1,4 +1,5 @@
 import { arrival, createJourney } from "./axisJourney"
+import { createLensSnow } from "./axisLensSnow"
 import * as T from "three"
 
 import cottage from "../public/axis/flight/cottage.json"
@@ -84,10 +85,12 @@ export function createFlight(stage:HTMLElement,lights:T.Vector2) {
   const camera=new T.PerspectiveCamera(50,1,.12,1800)
   const scene=new T.Scene()
   const screen=createBackdrop(lights)
-  scene.add(screen)
+  const lens=createLensSnow()
+  scene.add(screen,lens.mesh)
   let house:House|undefined
   let journey:ReturnType<typeof createJourney>|undefined
   function clear() {
+    lens.reset()
     journey?.dispose()
     journey=undefined
     house=undefined
@@ -95,6 +98,7 @@ export function createFlight(stage:HTMLElement,lights:T.Vector2) {
   }
   function visit(name:House,done:(failed:boolean)=>void) {
     house=name
+    lens.prepare()
     journey=createJourney(name,failed=>{
       clear()
       done(failed)
@@ -102,7 +106,7 @@ export function createFlight(stage:HTMLElement,lights:T.Vector2) {
   }
 
   function update(valley:T.Texture, startWidth:number, startX:number,startY:number,
-                  aspect:number, alignX:number,alignY:number) {
+                  aspect:number, alignX:number,alignY:number,dt:number) {
     const clock=journey?.clock ?? 0
     stage.toggleAttribute("data-loading",!!journey?.loading)
     const movie=journey?.texture
@@ -112,7 +116,8 @@ export function createFlight(stage:HTMLElement,lights:T.Vector2) {
     const p=T.MathUtils.smoothstep(clock,0,1)
     const canvasAspect=1920/880
     const fx=Math.min(1,aspect/canvasAspect), fy=Math.min(1,canvasAspect/aspect)
-    const settle=T.MathUtils.smoothstep(p,0,.34)
+    lens.update(clock,!!journey?.approaching,dt,aspect,fx,fy,alignX,alignY)
+    const settle=T.MathUtils.smootherstep(p,0,.34)
     const endWidth=Math.min(aspect*9/16,1)
     // Preserve the opening view on portrait displays and keep the entire
     // visible crop inside the narrower film gate during the journey.
@@ -120,7 +125,7 @@ export function createFlight(stage:HTMLElement,lights:T.Vector2) {
     const h=w/canvasAspect
     // Offset the lens for CSS cover cropping, especially on portrait screens.
     // Frame the selected roof on approach, then settle over the front door.
-    const entrance=T.MathUtils.smoothstep(p,.55,1)
+    const entrance=T.MathUtils.smootherstep(p,.55,1)
     const centre=house==="cottage" ? T.MathUtils.lerp(-.17,-.076,entrance)
                                    : T.MathUtils.lerp(.14,.04,entrance)
     const focus=centre*(1-endWidth)
@@ -140,6 +145,7 @@ export function createFlight(stage:HTMLElement,lights:T.Vector2) {
   }
   function dispose() {
     clear()
+    lens.dispose()
     screen.geometry.dispose()
     screen.material.dispose()
   }

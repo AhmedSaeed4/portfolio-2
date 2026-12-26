@@ -1,5 +1,5 @@
 import { createPowder } from "./axisPowder"
-import { createFrost, createSpindrift, frostShader } from "./axisWeather"
+import { createFrost, createSpindrift, createWoodsmoke, frostShader } from "./axisWeather"
 import { createSnow } from "./axisSnow"
 import { createFlight, type House } from "./axisFlight"
 import * as T from "three"
@@ -153,8 +153,9 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
   const valley = {value:garden}
   const lights = new T.Vector2()
   const snow = createSnow(time,winter)
+  const smoke = createWoodsmoke(time)
   const flight=createFlight(stage,lights)
-  flight.scene.add(snow)
+  flight.scene.add(smoke,snow)
   let progress=0, winterRequested=false
   let loading: Promise<void> | undefined
   let loadingWide: Promise<void> | undefined
@@ -466,7 +467,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
       if(valleyReady) positionStops(px,py)
       snow.material.uniforms.range.value=flight.update(valley.value,width*winterZoom/(gateWidth*camera.zoom),
         (cx+camera.position.x-background.position.x)*winterZoom/gateWidth,
-        (cy+camera.position.y-background.position.y)*winterZoom/gateWidth,aspect,px,py)
+        (cy+camera.position.y-background.position.y)*winterZoom/gateWidth,aspect,px,py,dt)
       if(inSnow && sculpture.parent!==flight.scene){
         sculpture.rotation.set(Math.PI/2,0,Math.PI/2,"ZXY")
         sculpture.scale.setScalar(winterScale)
@@ -481,6 +482,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
       scene.add(sculpture)
     }
     snow.visible=winter.value>0
+    smoke.visible=inSnow
     snow.material.uniforms.pixels.value=canvas.width
     body.position.x=axle*Math.sin(yaw*travel.value)
     wind.visible=snow.visible
@@ -579,6 +581,8 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
     wind.material.dispose()
     snow.geometry.dispose()
     snow.material.dispose()
+    smoke.geometry.dispose()
+    smoke.material.dispose()
     if(valley.value!==garden) valley.value.dispose()
     if(wide.value!==garden) wide.value.dispose()
     flight.dispose()
