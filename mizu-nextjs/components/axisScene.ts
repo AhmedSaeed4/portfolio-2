@@ -128,7 +128,29 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
   // Sample the poster's entrance, which can start before Three.js downloads.
   // CSS scales about the visible crop centre, not the full render centre.
   const stage = canvas.parentElement!
-  const poster = stage.querySelector('img')!
+  const poster = stage.querySelector<HTMLImageElement>('[data-garden-poster]')!
+  const still = stage.querySelector<HTMLCanvasElement>('[data-winter-frame]')!
+  // The compositor can briefly omit WebGL on an Alt+Tab. Keep a copy of
+  // the actual view under it, including the current lights, crop and door.
+  // Only copy immediately after rendering, before WebGL clears the buffer.
+  let refreshStill=false
+  let capturedView: "valley" | "house" | "flight" | undefined
+  function rememberWinter(view:typeof capturedView){
+    const ctx=still.getContext("2d",{alpha:false})
+    if(!ctx || renderer.getContext().isContextLost())return
+    if(still.width!==canvas.width)still.width=canvas.width
+    if(still.height!==canvas.height)still.height=canvas.height
+    ctx.drawImage(canvas,0,0)
+    stage.setAttribute("data-winter-painted","")
+    capturedView=view
+    refreshStill=false
+  }
+  function releaseStill(){
+    stage.removeAttribute("data-winter-painted")
+    still.width=still.height=1
+    capturedView=undefined
+    refreshStill=false
+  }
   const look = new T.Vector2(), gaze = new T.Vector2()
   const overscan = {value:0}
   let immersion=0, wideFailed=false, aspect=width/height
@@ -172,20 +194,23 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
     if (!enabled) highlighted=-1
     if (!enabled || valley.value!==garden) return
     loading ??= Promise.allSettled([
-      loader.loadAsync('/axis/winter.webp'),loadWide(),
+      loader.loadAsync('/axis/winter.webp'),loadWide(),loader.loadAsync('/axis/valley-lights.webp'),
       fetch('/axis/drift.bin',{signal}).then(async response=>{
         if (!response.ok) throw Error('Missing snow surface')
         const heights=new Int16Array(await response.arrayBuffer())
         if (heights.length!==129*129) throw Error('Invalid snow surface')
         return heights
       })
-    ]).then(([color,extra,ground])=>{
-      if(signal.aborted || color.status==='rejected' || extra.status==='rejected' || ground.status==='rejected'){
+    ]).then(([color,extra,lighting,ground])=>{
+      if(signal.aborted || color.status==='rejected' || extra.status==='rejected' ||
+          lighting.status==='rejected' || ground.status==='rejected'){
         if(color.status==='fulfilled') color.value.dispose()
+        if(lighting.status==='fulfilled') lighting.value.dispose()
         if(!signal.aborted) throw Error('Winter environment unavailable')
         return
       }
       powder.setTerrain(ground.value)
+      flight.setValleyLighting(lighting.value)
       valley.value=color.value
     }).finally(()=>{loading=undefined})
     await loading
@@ -412,7 +437,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
   },options)
   // Hold the Blender pose during the short canvas fade, even on a cold load.
   let handoff = .2
-  function draw(now:number){
+  function draw(now:number,freeze=false){
     const elapsed=last?Math.min(.15,(now-last)/1000):0
     const dt=Math.min(.05,elapsed)
     last=now
@@ -537,8 +562,16 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
       background.visible=true
       renderer.render(scene,camera)
     }
+    // Save each landing even if the browser suspends the tab before blur
+    // can request another frame. Avoid copying on every flight frame.
+    if(inSnow){
+      const location=valleyReady ? "valley" : stage.hasAttribute("data-inside") ? "house" : "flight"
+      if(refreshStill || freeze || prior<1 || !capturedView || (location!=="flight" && location!==capturedView)){
+        rememberWinter(location)
+      }
+    }else if(!progress && capturedView)releaseStill()
     if(canvas.style.opacity!=='1') canvas.style.opacity='1'
-    frame=requestAnimationFrame(draw)
+    if(!freeze)frame=requestAnimationFrame(draw)
   }
   function playback(){
     cancelAnimationFrame(frame)
@@ -557,16 +590,26 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
     // pixels for the full 1080p film when expanded.
     const limit=stage.hasAttribute("data-immersed") ? 2560 : 1920
     const w=Math.min(limit,Math.round(Math.max(canvas.clientWidth,canvas.clientHeight*width/height)*density))
-    if(w>0 && (canvas.width!==w || canvas.height!==Math.round(w*height/width))) renderer.setSize(w,Math.round(w*height/width),false)
+    if(w>0 && (canvas.width!==w || canvas.height!==Math.round(w*height/width))){
+      renderer.setSize(w,Math.round(w*height/width),false)
+      refreshStill=true
+    }
   }
   const resize=new ResizeObserver(sizeCanvas)
   canvas.addEventListener('viewresize',sizeCanvas,options)
   resize.observe(canvas)
   observer.observe(canvas)
-  document.addEventListener('visibilitychange',playback,options)
+  // Switching applications can blur a fullscreen window without hiding it.
+  // A hidden tab may receive no more RAFs, so capture one zero-time draw.
+  window.addEventListener('blur',()=>{refreshStill=true},options)
+  document.addEventListener('visibilitychange',()=>{
+    playback()
+    if(document.hidden && visible && travel.value===1 && !renderer.getContext().isContextLost())draw(0,true)
+  },options)
   canvas.addEventListener('webglcontextlost',()=>{canvas.style.opacity='0';playback()},options)
   canvas.addEventListener('webglcontextrestored',playback,options)
   signal.addEventListener('abort',()=>{
+    releaseStill()
     delete stage.dataset.valley
 
     for(const button of stops){

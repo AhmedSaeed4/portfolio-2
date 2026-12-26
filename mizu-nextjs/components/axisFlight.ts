@@ -1,5 +1,7 @@
 import { arrival, createJourney } from "./axisJourney"
 import { createLensSnow } from "./axisLensSnow"
+import { createHouseControls, eyeTravel } from "./axisHouses"
+import { houseShader } from "./axisHouseShader"
 import * as T from "three"
 
 import cottage from "../public/axis/flight/cottage.json"
@@ -22,10 +24,12 @@ function poseCamera(cam:T.PerspectiveCamera, pose:number[], w:number, h:number, 
 }
 
 // The overlook and the film share the same lens crop as the live geometry.
-function createBackdrop(lights:T.Vector2) {
+function createBackdrop(lights:T.Vector2, rooms:ReturnType<typeof createHouseControls>) {
   const material=new T.ShaderMaterial({
     depthWrite:false, depthTest:false,
     uniforms:{
+      ...rooms.uniforms,
+      valleyLighting:{value:null as T.Texture|null},
       image:{value:null as T.Texture|null},
       crop:{value:new T.Vector4()},
       lights:{value:lights}, valley:{value:true}, extend:{value:0}
@@ -51,6 +55,7 @@ function createBackdrop(lights:T.Vector2) {
         return vec3(.38,.205,.047)*glass.x*glass.y
           +vec3(1.,.54,.16)*(.23*exp(-r/58.)+.066*exp(-r/350.));
       }
+      ${houseShader}
       void main(){
         // On very tall phones reserve the extra height for sky and ground.
         // Keep the middle of the gate, including the glass and hits, linear.
@@ -60,19 +65,7 @@ function createBackdrop(lights:T.Vector2) {
           float edge=.5-extend;
           if(d>edge) sampleUV.y=.5+sign(tex.y-.5)*(edge+extend*(1.-exp(-(d-edge)/extend)));
         }
-        vec3 base=texture2D(image,sampleUV).rgb;
-        if(valley && (lights.x>0. || lights.y>0.)) {
-          vec2 p=vec2(tex.x,1.-tex.y)*vec2(3024.,2217.);
-          base+=lights.x*(pane(p,vec2(1259.,1184.),vec2(2.,4.))
-                        +pane(p,vec2(1287.,1186.),vec2(2.,4.))
-                        +pane(p,vec2(1339.,1180.),vec2(2.,4.))
-                        +pane(p,vec2(1349.,1185.),vec2(2.,4.)));
-          base+=lights.y*(pane(p,vec2(1842.,1245.),vec2(2.5,4.5))
-                        +pane(p,vec2(1862.,1244.),vec2(1.7,3.))
-                        +pane(p,vec2(1880.,1246.),vec2(2.5,4.5))
-                        +pane(p,vec2(1925.,1220.),vec2(1.5,3.)));
-        }
-        gl_FragColor=vec4(base,1.);
+        gl_FragColor=vec4(visitColor(sampleUV),1.);
       }`
   })
   const screen=new T.Mesh(new T.PlaneGeometry(2,2),material)
@@ -84,12 +77,14 @@ function createBackdrop(lights:T.Vector2) {
 export function createFlight(stage:HTMLElement,lights:T.Vector2) {
   const camera=new T.PerspectiveCamera(50,1,.12,1800)
   const scene=new T.Scene()
-  const screen=createBackdrop(lights)
+  const rooms=createHouseControls(stage,paths)
+  const screen=createBackdrop(lights,rooms)
   const lens=createLensSnow()
   scene.add(screen,lens.mesh)
   let house:House|undefined
   let journey:ReturnType<typeof createJourney>|undefined
   function clear() {
+    rooms.reset()
     lens.reset()
     journey?.dispose()
     journey=undefined
@@ -103,6 +98,7 @@ export function createFlight(stage:HTMLElement,lights:T.Vector2) {
       clear()
       done(failed)
     })
+    rooms.visit(name,()=>{ clear(); done(true) })
   }
 
   function update(valley:T.Texture, startWidth:number, startX:number,startY:number,
@@ -111,7 +107,8 @@ export function createFlight(stage:HTMLElement,lights:T.Vector2) {
     stage.toggleAttribute("data-loading",!!journey?.loading)
     const movie=journey?.texture
     const path=paths[house??"cottage"]
-    const pose=path[Math.round(clock*arrival)]
+    const index=Math.round(clock*arrival)
+    const pose=path[index]
     // Only the responsive crop is eased here. Flight motion is baked in Blender.
     const p=T.MathUtils.smoothstep(clock,0,1)
     const canvasAspect=1920/880
@@ -128,12 +125,19 @@ export function createFlight(stage:HTMLElement,lights:T.Vector2) {
     const entrance=T.MathUtils.smootherstep(p,.55,1)
     const centre=house==="cottage" ? T.MathUtils.lerp(-.17,-.076,entrance)
                                    : T.MathUtils.lerp(.14,.04,entrance)
-    const focus=centre*(1-endWidth)
+    const central=centre*(1-endWidth)
+    const focus=central+rooms.update(index,!!journey?.arrived,dt,endWidth,central)
     const startCentre=startX+(alignX-.5)*(1-fx)*startWidth
     const x=T.MathUtils.lerp(startCentre,focus,settle)-(alignX-.5)*(1-fx)*w
     const y=T.MathUtils.lerp(startY,(alignY-.5)*(1-fy)*h,settle)
     const distance=Math.max(10,pose[0]+(house==="lodge" ? 116 : 141))
     poseCamera(camera,pose,w,h,x,y)
+    const eye=rooms.uniforms.moveEye.value
+    // The eye offset follows the actual return frame. The four-frame
+    // lighting handoff must never reset the live smoke and snow camera.
+    const movement=(house==="lodge"?7.2:10.8)/(pose[7]*2560)
+    camera.translateX(eye.x*eyeTravel.x*movement)
+    camera.translateY(-eye.y*eyeTravel.y*movement)
     camera.updateMatrixWorld()
     const gateHeight=movie ? 9/16 : 2217/3024
     const {uniforms}=screen.material
@@ -141,17 +145,21 @@ export function createFlight(stage:HTMLElement,lights:T.Vector2) {
     uniforms.valley.value=!movie
     uniforms.extend.value=T.MathUtils.clamp(h*fy/gateHeight-1,0,.16)
     uniforms.crop.value.set(w,h/gateHeight,x,y/gateHeight)
+    rooms.place(uniforms.crop.value,fx,fy,alignX,alignY)
     return distance
   }
   function dispose() {
     clear()
+    rooms.dispose()
     lens.dispose()
+    screen.material.uniforms.valleyLighting.value?.dispose()
     screen.geometry.dispose()
     screen.material.dispose()
   }
   return {
     camera,scene,visit,update,dispose,
-    back:()=>journey?.back(),
+    setValleyLighting(map:T.Texture){screen.material.uniforms.valleyLighting.value=map},
+    back:()=>rooms.leave(()=>journey?.back()),
     setVisible:(visible:boolean)=>journey?.setVisible(visible),
     get active(){return !!house}
   }

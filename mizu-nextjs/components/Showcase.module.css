@@ -30,6 +30,9 @@
 .stage:has(.season[data-winter])::after { opacity: .56; }
 .introMedia canvas { position: absolute; inset: 0; opacity: 0; transition: opacity .2s ease; pointer-events: none; }
 .introMedia canvas[tabindex="0"] { pointer-events: auto; touch-action: pan-y pinch-zoom; }
+.introMedia .winterFrame { visibility: hidden; opacity: 1; pointer-events: none; transition: none; }
+.stage[data-winter-painted] .winterFrame { visibility: visible; }
+.stage[data-winter-painted] [data-garden-poster] { visibility: hidden; }
 .introMedia .winterStill { position: absolute; inset: 0; animation: none; }
 .season, .exit {
   position: absolute;
@@ -138,7 +141,21 @@
 }
 .stage[data-valley] .house:not([data-edge]), .house[data-static]:not([data-edge]) { visibility: visible; }
 .house:focus-visible { outline: 2px solid white; border-radius: 4px; }
+.fixtures {
+  position: absolute; inset: 0; visibility: hidden; pointer-events: none;
+  /* Focusing a projected control must never scroll the scene. */
+  overflow: clip;
+}
+.fixtures button {
+  position: absolute; inset: 0 auto auto 0; pointer-events: auto;
+  border: 0; padding: 0; border-radius: 4px; background: transparent;
+  cursor: pointer; touch-action: manipulation;
+}
+.stage[data-active] .fixtures button { touch-action: none; }
+.fixtures button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.fixtures button[data-lantern] { z-index: 1; }
 @media (hover:hover) and (pointer:fine) {
+  :global(body):has(.fixtures button:hover) :global(.mix-blend-difference) { visibility: hidden; }
   .stage .house { cursor: pointer; }
   :global(body):has(.stage .house:hover) :global(.mix-blend-difference) { visibility: hidden; }
 }

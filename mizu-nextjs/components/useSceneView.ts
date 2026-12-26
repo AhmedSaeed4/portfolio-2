@@ -7,7 +7,7 @@ export function useSceneView() {
   useEffect(() => {
     const stage = ref.current!
     const slot = stage.parentElement!
-    const canvas = stage.querySelector("canvas")!
+    const canvas = stage.querySelector<HTMLCanvasElement>("canvas[data-axis-live]")!
     const close = stage.querySelector<HTMLButtonElement>("[data-exit]")!
     const reduced = matchMedia("(prefers-reduced-motion: reduce)")
     const events = new AbortController()

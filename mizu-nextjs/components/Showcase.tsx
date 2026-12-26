@@ -97,8 +97,10 @@ function AxisCanvas() {
       <img data-valley-still="" className={styles.winterStill} src="/axis/winter-still.webp" alt="Mizu sculpture in a snowy valley at sunset"
         onError={() => { setFailed(true); setWinter(false); }} />
     )}
-    <canvas ref={ref} width="1920" height="880" tabIndex={0}
+    <canvas className={styles.winterFrame} data-winter-frame="" width="1" height="1" aria-hidden="true" />
+    <canvas ref={ref} data-axis-live="" width="1920" height="880" tabIndex={0}
       aria-label="MIZU sculpture. Tap the scenery or press Enter to enter fullscreen. Escape exits. Drag to spin or tap to reverse. Arrow keys set direction. Space pauses or resumes." />
+    <div className={styles.fixtures} data-fixtures="" role="group" aria-label="House lights and front door" />
     {!scene && visit && (
       // eslint-disable-next-line @next/next/no-img-element
       <img className={styles.arrival} src={`/axis/flight/${visit}.webp`} alt={visit === "cottage" ? "Red cottage" : "Timber lodge"}
@@ -143,7 +145,7 @@ export default function Showcase() {
       <div className={styles.introMedia}>
         <div ref={stage} className={styles.stage} aria-label="MIZU interactive scene">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/glasshouse-front.webp" alt="Translucent MIZU sculpture filled with dark beads in front of backlit foliage" width="1920" height="880" decoding="async" />
+          <img data-garden-poster="" src="/glasshouse-front.webp" alt="Translucent MIZU sculpture filled with dark beads in front of backlit foliage" width="1920" height="880" decoding="async" />
           <AxisCanvas />
           <button type="button" className={styles.exit} aria-label="Exit fullscreen" data-exit="">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
