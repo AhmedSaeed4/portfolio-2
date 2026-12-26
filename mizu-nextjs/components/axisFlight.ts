@@ -1,5 +1,6 @@
 import { arrival, createJourney } from "./axisJourney"
 import { createLensSnow } from "./axisLensSnow"
+import type { WinterAudio } from "./axisAudio"
 import { createHouseControls, eyeTravel } from "./axisHouses"
 import { houseShader } from "./axisHouseShader"
 import * as T from "three"
@@ -74,10 +75,10 @@ function createBackdrop(lights:T.Vector2, rooms:ReturnType<typeof createHouseCon
   return screen
 }
 
-export function createFlight(stage:HTMLElement,lights:T.Vector2) {
+export function createFlight(stage:HTMLElement,lights:T.Vector2,audio:WinterAudio) {
   const camera=new T.PerspectiveCamera(50,1,.12,1800)
   const scene=new T.Scene()
-  const rooms=createHouseControls(stage,paths)
+  const rooms=createHouseControls(stage,paths,audio)
   const screen=createBackdrop(lights,rooms)
   const lens=createLensSnow()
   scene.add(screen,lens.mesh)
@@ -108,6 +109,7 @@ export function createFlight(stage:HTMLElement,lights:T.Vector2) {
     const movie=journey?.texture
     const path=paths[house??"cottage"]
     const index=Math.round(clock*arrival)
+    audio.flight(path,index,!!journey?.approaching,house==="cottage")
     const pose=path[index]
     // Only the responsive crop is eased here. Flight motion is baked in Blender.
     const p=T.MathUtils.smoothstep(clock,0,1)

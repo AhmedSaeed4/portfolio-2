@@ -1,0 +1,180 @@
+// Web Audio is created on the Winter gesture. No media elements, playback
+// promises, or network round trips are on the critical path for a visit.
+const preference="mizu.winter.muted.v1"
+export function winterMuted(){
+  try {return sessionStorage.getItem(preference)==="1"} catch {return false}
+}
+
+// Offset, length and gain for the close-miked cuts in foley.mp3.
+const cues={
+  on:[.095,.17,.32], off:[.345,.19,.31],
+  latch:[3.23,.13,.32], wood:[.59,.4,.24], hinge:[1.09,.72,.13],
+  shut:[1.89,.72,.42],
+} as const
+type Cue=keyof typeof cues
+type Layer="valley"|"air"|"foley"
+export type WinterAudio=ReturnType<typeof createWinterAudio>
+
+// Crossfade a second of overlapping wind after decoding. The loop point
+// now joins consecutive source samples even with MP3 padding.
+function windLoop(buffer:AudioBuffer){
+  const n=buffer.sampleRate
+  for(let channel=0;channel<buffer.numberOfChannels;channel++){
+    const samples=buffer.getChannelData(channel)
+    const end=samples.length-n
+    for(let i=0;i<n;i++){
+      const t=i/(n-1)*Math.PI/2
+      samples[end+i]=samples[end+i]*Math.cos(t)+samples[i]*Math.sin(t)
+    }
+  }
+}
+
+export function createWinterAudio(stage:HTMLElement){
+  const events=new AbortController()
+  const {signal}=events
+  let muted=winterMuted(),winter=false,visible=false
+  let context:AudioContext|undefined, master:GainNode|undefined
+  let bed:GainNode|undefined, air:GainNode|undefined, pan:StereoPannerNode|undefined
+  let effects:AudioBuffer|undefined
+  let sleep:number|undefined
+  let lastFrame=-1, lastChange=0, speed=0, shelter=0, side=0
+  let lastWind=-1, lastAir=-1
+  const live=new Set<AudioBufferSourceNode>()
+  const audible=()=>winter && !muted && visible && !document.hidden && !signal.aborted
+
+  async function load(ctx:AudioContext,layer:Layer,output:AudioNode){
+    const response=await fetch("/axis/audio/"+layer+".mp3",{signal})
+    if(!response.ok)return
+    const buffer=await ctx.decodeAudioData(await response.arrayBuffer())
+    if(signal.aborted)return
+    if(layer==="foley"){effects=buffer;return}
+    windLoop(buffer)
+    const source=ctx.createBufferSource()
+    source.buffer=buffer
+    source.loop=true
+    source.loopStart=1
+    // The first decoded sample can arrive after the master fade has
+    // finished, especially when the winter geometry loads concurrently.
+    const fade=ctx.createGain()
+    fade.gain.value=0
+    fade.gain.setTargetAtTime(1,ctx.currentTime,.055)
+    source.connect(fade).connect(output)
+    source.start(0,1)
+  }
+
+  function init(){
+    if(context || !window.AudioContext)return
+    const ctx=new AudioContext()
+    context=ctx
+    master=ctx.createGain()
+    master.gain.value=0
+    master.connect(ctx.destination)
+    bed=ctx.createGain()
+    bed.gain.value=.17
+    bed.connect(master)
+    air=ctx.createGain()
+    air.gain.value=0
+    pan=ctx.createStereoPanner()
+    air.connect(pan).connect(master)
+    // Fetch independently so a missing clip can't take away the other sounds.
+    void Promise.allSettled([load(ctx,"foley",master),load(ctx,"air",air),load(ctx,"valley",bed)])
+  }
+
+  function sync(){
+    const ctx=context
+    if(!ctx || !master || signal.aborted)return
+    clearTimeout(sleep)
+    if(audible()){
+      if(ctx.state!=="running")void ctx.resume().catch(()=>{})
+      master.gain.setTargetAtTime(1,ctx.currentTime,.095)
+    }else{
+      // Stop queued one-shots so a latch can't replay after unmuting.
+      const fade=document.hidden ? .008 : .055
+      master.gain.setTargetAtTime(0,ctx.currentTime,fade)
+      for(const source of live)source.stop(ctx.currentTime+fade*3)
+      live.clear()
+      sleep=window.setTimeout(()=>{
+        if(!audible() && ctx.state==="running")void ctx.suspend().catch(()=>{})
+      },fade*6000)
+    }
+  }
+  function enable(value:boolean){
+    winter=value
+    if(value && !muted){
+      try{init()}catch{/* Winter remains interactive without Web Audio. */}
+    }
+    sync()
+  }
+  function mute(value:boolean){
+    muted=value
+    try{sessionStorage.setItem(preference,value?"1":"0")}catch{/* Private browsing. */}
+    enable(winter)
+  }
+
+  function play(cue:Cue,x=0,rate=1){
+    const ctx=context
+    if(!ctx || !master || !effects || !audible() || ctx.state!=="running")return
+    const [offset,duration,level]=cues[cue]
+    const source=ctx.createBufferSource()
+    source.buffer=effects
+    source.playbackRate.value=rate
+    const gain=ctx.createGain(),position=ctx.createStereoPanner()
+    gain.gain.value=level
+    position.pan.value=Math.max(-.72,Math.min(.72,x))
+    source.connect(gain).connect(position).connect(master)
+    live.add(source)
+    source.onended=()=>{live.delete(source);source.disconnect();gain.disconnect();position.disconnect()}
+    source.start(0,offset,duration)
+  }
+
+  // Measure local speed from the original Blender path. Returning plays
+  // the same path faster. Hold the envelope between 24 fps movie frames.
+  function flight(path:number[][],frame:number,approaching:boolean,left:boolean){
+    if(frame===lastFrame)return
+    lastFrame=frame
+    lastChange=performance.now()
+    const a=path[Math.max(frame-3,0)],b=path[Math.min(path.length-1,frame+3)]
+    const speedAtFrame=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])/12
+    speed=frame===0 || frame===path.length-1?0:Math.min(1,speedAtFrame*(approaching?1:1.28))
+    shelter=frame/(path.length-1)
+    side=(left?-1:1)*(approaching?1:-1)
+  }
+  function mix(season:number,immersion:number){
+    if(!air || !bed || !pan || !context || !audible())return
+    const moving=performance.now()-lastChange<170?speed:0
+    const breeze=(.155+.06*immersion)*(1-.49*shelter)
+    // Force an exact zero at the end so sin(pi) rounding cannot keep
+    // scheduling AudioParam changes on every stationary frame.
+    const pullback=season===1 ? 0 : Math.sin(Math.PI*season)
+    const zoom=immersion===1 ? 0 : Math.sin(Math.PI*immersion)
+    const rush=Math.max(.28*pullback,.22*zoom,.39*Math.pow(moving,.74))
+    const now=context.currentTime
+    if(Math.abs(lastWind-breeze)>.002){
+      bed.gain.setTargetAtTime(breeze,now,.22)
+      lastWind=breeze
+    }
+    if(Math.abs(lastAir-rush)>.002 || (rush===0 && lastAir>0)){
+      air.gain.setTargetAtTime(rush,now,.105)
+      pan.pan.setTargetAtTime(side*moving*.25,now,.16)
+      lastAir=rush
+    }
+  }
+
+  // A scroll away from an embedded valley should be as quiet as a tab switch.
+  const observer=new IntersectionObserver(([entry])=>{
+    visible=entry.isIntersecting
+    sync()
+  })
+  observer.observe(stage)
+  document.addEventListener("visibilitychange",sync,{signal})
+  stage.addEventListener("pointerup",()=>{
+    if(context && context.state!=="running" && audible())sync()
+  },{signal,capture:true})
+  function dispose(){
+    events.abort()
+    observer.disconnect()
+    clearTimeout(sleep)
+    if(context)void context.close().catch(()=>{})
+  }
+  return {enable,mute,play,flight,mix,dispose}
+}

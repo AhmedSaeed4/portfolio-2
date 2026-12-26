@@ -1,5 +1,6 @@
 import * as T from "three"
 import type { House } from "./axisFlight"
+import type { WinterAudio } from "./axisAudio"
 
 // The measured openings in V55, in each building's local coordinates.
 // Order is shared with the shader. Each lantern follows its own wall.
@@ -94,7 +95,7 @@ export function readSwitches() {
   return fixtures.map(()=>1)
 }
 
-export function createHouseControls(stage:HTMLElement, paths: Record<House, number[][]>) {
+export function createHouseControls(stage:HTMLElement, paths: Record<House, number[][]>, audio?:WinterAudio) {
   const events=new AbortController()
   const options={signal:events.signal}
   const switches=readSwitches()
@@ -131,6 +132,20 @@ export function createHouseControls(stage:HTMLElement, paths: Record<House, numb
   const uploads:{slot:typeof u.rooms,map:T.Texture}[]=[]
   let departure:(()=>void)|undefined
   const buttons=new Map<number,HTMLButtonElement>()
+  function position(i:number){
+    const button=buttons.get(i)
+    if(!button)return 0
+    const rect=button.getBoundingClientRect(),bounds=stage.getBoundingClientRect()
+    return (rect.left+rect.width/2-bounds.left)/Math.max(1,bounds.width)*2-1
+  }
+  function swingDoor(opening:boolean){
+    if(open===opening)return
+    open=opening
+    if(!audio)return
+    const pitch=current==="cottage"?1.04:.91
+    if(opening && !progress)audio.play("latch",position(-1),pitch)
+    else if(progress>.25)audio.play("hinge",position(-1),pitch)
+  }
   const host=stage.querySelector<HTMLElement>("[data-fixtures]")!
   const keys=(name:House)=> {
     const {first,porch}=homes[name]
@@ -152,9 +167,11 @@ export function createHouseControls(stage:HTMLElement, paths: Record<House, numb
     if(i===homes.cottage.porch || i===homes.lodge.porch) el.dataset.lantern=""
     const activate=()=>{
       if(!enabled)return
-      if(i<0) open=!open
+      if(i<0) swingDoor(!open)
       else {
         switches[i]=1-switches[i]
+        const lantern=i===homes.cottage.porch || i===homes.lodge.porch
+        audio?.play(switches[i]?"on":"off",position(i),lantern ? .79 : 1+(i%3)*.045)
         try {sessionStorage.setItem(storeKey,switches.join(""))} catch { /* In-memory fallback. */ }
       }
       updateLabel(el,i)
@@ -242,7 +259,7 @@ export function createHouseControls(stage:HTMLElement, paths: Record<House, numb
     if(!enabled || leaving)return
     if(e.pointerType==="mouse"){
       // Hovering a navigation control shouldn't aim the camera at it.
-      if(e.target instanceof Element && e.target.closest?.("[data-visit],[data-exit]"))return
+      if(e.target instanceof Element && e.target.closest?.("[data-visit],[data-exit],[data-sound]"))return
       const box=stage.getBoundingClientRect()
       target.set(2*(e.clientX-box.left)/box.width-1,2*(e.clientY-box.top)/box.height-1).clampScalar(-1,1)
     } else if(drag?.id===e.pointerId) {
@@ -316,7 +333,12 @@ export function createHouseControls(stage:HTMLElement, paths: Record<House, numb
       u.arrivalOffset.value.copy(offset)
       projectedFrame=index
     }
+    const previous=progress
     progress=T.MathUtils.clamp(progress+(open?1:-1)*dt/(departure ? .54 : 1.05),0,1)
+    // The animation determines the timing, including a reversal, a suspended
+    // tab, and the shorter automatic close when leaving the house.
+    if(open && previous<.13 && progress>=.13)audio?.play("wood",position(-1),current==="cottage"?1.08:.91)
+    if(previous>0 && progress===0)audio?.play("shut",position(-1),current==="cottage"?1.08:.91)
     u.swing.value=20*T.MathUtils.smoothstep(progress,0,1)
     if(departure && !progress){
       const go=departure
@@ -354,7 +376,7 @@ export function createHouseControls(stage:HTMLElement, paths: Record<House, numb
     exitView.copy(view)
     exitPan=pan
     u.hovered.value=-1
-    open=false
+    swingDoor(false)
     if(!enabled || !progress)return go()
     departure=go
   }

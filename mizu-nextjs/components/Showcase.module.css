@@ -34,7 +34,7 @@
 .stage[data-winter-painted] .winterFrame { visibility: visible; }
 .stage[data-winter-painted] [data-garden-poster] { visibility: hidden; }
 .introMedia .winterStill { position: absolute; inset: 0; animation: none; }
-.season, .exit {
+.season, .exit, .sound {
   position: absolute;
   z-index: 1;
   top: var(--intro-padding);
@@ -54,10 +54,12 @@
   transition: background .25s ease;
 }
 @media (max-width:600px) { .season { min-width: 92px; padding-inline: 10px; gap: 6px; font-size: 13px; } }
-.season:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.season:focus-visible, .sound:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.sound { left: auto; right: max(var(--intro-padding), env(safe-area-inset-right)); min-width: 44px; padding: 0; cursor: pointer; }
+.stage[data-active] .sound { right: calc(max(var(--intro-padding), env(safe-area-inset-right)) + 54px); }
 .stage[data-loading] .season svg { animation: route-loading 1s ease-in-out infinite alternate; }
 @keyframes route-loading { to { opacity: .28; } }
-@media (hover:hover) and (pointer:fine) { .season:hover { background: #081423; } }
+@media (hover:hover) and (pointer:fine) { .season:hover, .sound:hover { background: #081423; } }
 .introMedia canvas:focus-visible { outline: 2px solid white; outline-offset: -5px; }
 @media (max-width:860px) { .introMedia img,.introMedia canvas { object-position: 96% center; } }
 .introStatement { max-width: 46ch; font-size: clamp(24px,2.2vw,42px); line-height: 1.25; letter-spacing: -.025em; color: #c8cacc; }
@@ -198,7 +200,7 @@
 @media (min-aspect-ratio: 24/11) {
   .stage[data-active][data-immersed] :is(canvas,img) { object-position: 86% 8%; }
 }
-.stage[data-active] :is(.season,.exit) { top: max(var(--intro-padding), env(safe-area-inset-top)); cursor: pointer; }
+.stage[data-active] :is(.season,.exit,.sound) { top: max(var(--intro-padding), env(safe-area-inset-top)); cursor: pointer; }
 .stage[data-active] .season { left: max(var(--intro-padding), env(safe-area-inset-left)); }
 .stage[data-active] :is(canvas,img) { transition: object-position .73s var(--ease); touch-action: none; }
 .stage[data-immersed] :is(canvas,img) { object-position: 86% center; }

@@ -10,7 +10,7 @@ const paths = {
   lodge:require("../public/axis/flight/lodge.json"),
 }
 
-async function setup(initial,blocked=false){
+async function setup(initial,blocked=false,audio){
   const three=await import("three")
   const maps=[]
   const storage={
@@ -46,7 +46,7 @@ async function setup(initial,blocked=false){
   new Function("exports","require","document","sessionStorage","Element","HTMLCanvasElement",js)(
     api,()=>({...three,TextureLoader}),{createElement:()=>new Node()},storage,Node,Canvas
   )
-  const controls=api.createHouseControls(stage,paths)
+  const controls=api.createHouseControls(stage,paths,audio)
   const button=id=>host.children.find(b=>b.dataset.fixture===String(id))
   const visit=async name=>{
     controls.visit(name,()=>assert.fail("texture error"))
@@ -269,6 +269,42 @@ test("opening, leaving, and revisiting a house preserves each switch and release
   assert.equal(button(4).attrs["aria-pressed"],"false")
   button(4).dispatchEvent(new Event("click"))
   assert.equal(storage.value,"101111110")
+  controls.dispose()
+})
+
+test("both houses sound each switch once and only thump at a completed door close",async()=>{
+  const sounds=[]
+  const {controls,button,visit}=await setup(undefined,false,{play:cue=>sounds.push(cue)})
+  const click=i=>button(i).dispatchEvent(new Event("click"))
+  const advance=count=>{for(let i=0;i<count;i++)controls.update(173,true,.05,1,0)}
+  for(const name of ["cottage","lodge"]){
+    await visit(name)
+    assert.deepEqual(sounds,[])
+    for(const i of name==="cottage"?[0,1,2,3,4]:[5,6,7,8]){
+      click(i)
+      click(i)
+      assert.deepEqual(sounds.splice(0),["off","on"])
+    }
+    click("door")
+    advance(24)
+    assert.deepEqual(sounds.splice(0),["latch","wood"])
+    click("door")
+    advance(8)
+    click("door")
+    advance(14)
+    assert(!sounds.splice(0).includes("shut"))
+    click("door")
+    advance(18)
+    assert.deepEqual(sounds.splice(0),["hinge"])
+    advance(6)
+    assert.deepEqual(sounds.splice(0),["shut"])
+    click("door")
+    advance(24)
+    controls.leave(()=>sounds.push("depart"))
+    advance(14)
+    assert.deepEqual(sounds.splice(0),["latch","wood","hinge","shut","depart"])
+    controls.reset()
+  }
   controls.dispose()
 })
 

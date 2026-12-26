@@ -4,6 +4,7 @@ import { createSnow } from "./axisSnow"
 import { createFlight, type House } from "./axisFlight"
 import * as T from "three"
 import { createBeads } from "./axisPhysics"
+import type { WinterAudio } from "./axisAudio"
 
 // Blender V4 orthographic width, aspect and camera shift in world units.
 const width = 23, height = width * 880 / 1920
@@ -114,7 +115,7 @@ const glassShader = `
   }
 `
 
-export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) {
+export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, audio:WinterAudio) {
   const loader = new T.TextureLoader()
   const [data, garden, breeze, shell] = await Promise.all([
     fetch('/axis/axis.bin',{signal}).then(r=>{if(!r.ok) throw Error("AXIS geometry unavailable"); return r.arrayBuffer()}),
@@ -176,7 +177,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
   const lights = new T.Vector2()
   const snow = createSnow(time,winter)
   const smoke = createWoodsmoke(time)
-  const flight=createFlight(stage,lights)
+  const flight=createFlight(stage,lights,audio)
   flight.scene.add(smoke,snow)
   let progress=0, winterRequested=false
   let loading: Promise<void> | undefined
@@ -500,6 +501,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal) 
         flight.scene.add(sculpture)
       }
     }
+    if(winterRequested)audio.mix(progress,immersion)
     if(!inSnow && sculpture.parent!==scene){
       sculpture.rotation.set(0,0,0)
       sculpture.scale.setScalar(1)

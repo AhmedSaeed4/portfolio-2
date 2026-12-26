@@ -7,12 +7,15 @@ import { homeContent } from "@/data/home";
 import { workPresentations } from "@/data/work";
 import ProjectArtwork from "@/components/ProjectArtwork";
 import { useSceneView } from "./useSceneView";
+import { createWinterAudio, winterMuted, type WinterAudio } from "./axisAudio";
 import type { House } from "./axisFlight";
 import styles from "./Showcase.module.css";
 
 function AxisCanvas() {
   const ref = useRef<HTMLCanvasElement>(null);
   const [winter, setWinter] = useState(false);
+  const sound = useRef<WinterAudio | null>(null);
+  const [muted, setMuted] = useState(false);
   const [visit, setVisit] = useState<House>();
   const [tripError, setTripError] = useState(false);
   const control = useRef<HTMLButtonElement>(null);
@@ -20,6 +23,9 @@ function AxisCanvas() {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const canvas = ref.current!;
+    const audio = createWinterAudio(canvas.parentElement!);
+    sound.current = audio;
+    setMuted(winterMuted());
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     let controller: AbortController | undefined;
     function update() {
@@ -32,7 +38,7 @@ function AxisCanvas() {
       const { signal } = controller;
       import("./axisScene").then(async ({ startAxis }) => {
         if (signal.aborted) return;
-        const live = await startAxis(canvas, signal);
+        const live = await startAxis(canvas, signal, audio);
         if (!signal.aborted) { setVisit(undefined); setScene(live); }
       }).catch(() => {
         if (!signal.aborted) controller?.abort();
@@ -43,6 +49,8 @@ function AxisCanvas() {
     return () => {
       reduced.removeEventListener("change", update);
       controller?.abort();
+      audio.dispose();
+      sound.current = null;
     };
   }, []);
   useEffect(() => {
@@ -50,6 +58,7 @@ function AxisCanvas() {
     let cancelled = false;
     scene.setWinter(winter).catch(() => {
       if (!cancelled) {
+        sound.current?.enable(false);
         setFailed(true);
         setWinter(false);
       }
@@ -95,7 +104,7 @@ function AxisCanvas() {
     {winter && !scene && (
       // eslint-disable-next-line @next/next/no-img-element
       <img data-valley-still="" className={styles.winterStill} src="/axis/winter-still.webp" alt="Mizu sculpture in a snowy valley at sunset"
-        onError={() => { setFailed(true); setWinter(false); }} />
+          onError={() => { sound.current?.enable(false); setFailed(true); setWinter(false); }} />
     )}
     <canvas className={styles.winterFrame} data-winter-frame="" width="1" height="1" aria-hidden="true" />
     <canvas ref={ref} data-axis-live="" width="1920" height="880" tabIndex={0}
@@ -117,6 +126,7 @@ function AxisCanvas() {
         }
         setTripError(false);
         setFailed(false);
+        sound.current?.enable(!winter);
         setWinter(!winter);
       }}>
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -125,6 +135,17 @@ function AxisCanvas() {
       </svg>
       {visit ? "Back to valley" : failed ? "Retry winter" : winter ? "Garden" : "Winter"}
     </button>
+    {winter && (
+      <button type="button" className={styles.sound} data-sound=""
+        aria-label={muted ? "Unmute winter sounds" : "Mute winter sounds"}
+        onClick={() => { sound.current?.mute(!muted); setMuted(!muted); }}>
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 9h4l5-4v14l-5-4H3Z"/>
+          {muted ? <path d="m16 10 5 5m0-5-5 5"/> : <path d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>}
+        </svg>
+      </button>
+    )}
     {(["cottage","lodge"] as const).map((name,index) => (
       <button type="button" key={name} className={styles.house} data-house={name}
         data-static={!scene || undefined} hidden={!winter || !!visit}
