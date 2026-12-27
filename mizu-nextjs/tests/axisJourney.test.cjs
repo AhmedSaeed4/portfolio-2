@@ -7,8 +7,9 @@ const js = ts.transpileModule(fs.readFileSync('components/axisJourney.ts','utf8'
   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},
 }).outputText
 
-async function setup(t, ready = true, fetchMovie = () => { throw Error("unexpected download") }) {
+async function setup(t, ready = true, fetchMovie = () => { throw Error("unexpected download") }, playback = {}) {
   const video = Object.assign(new EventTarget(), {
+    ...playback,
     HAVE_FUTURE_DATA:3, readyState:ready ? 3 : 0, paused:true,
     buffered:{length:1,end:()=>2},
     seekable:{length:1,start:()=>0,end:()=>14.75},
@@ -37,6 +38,58 @@ async function setup(t, ready = true, fetchMovie = () => { throw Error("unexpect
   await Promise.resolve()
   return {video,journey,results}
 }
+
+test('Firefox draws the presented image once, even when a callback is early or missing',async t=>{
+  let count=0
+  const {video,journey}=await setup(t,true,undefined,{
+    mozPresentedFrames:0,currentTime:0,getVideoPlaybackQuality:()=>({totalVideoFrames:count})
+  })
+  function draw(i){
+    count=i
+    video.currentTime=i/24
+    return journey.clock
+  }
+  assert.equal(draw(39),39/173)
+  const film=journey.texture
+  const version=film.version
+  video.present(40)
+  film.needsUpdate=true
+  assert.equal(journey.clock,39/173)
+  assert.equal(film.version,version)
+  assert.equal(draw(40),40/173)
+  assert.equal(draw(41),41/173)
+  assert.equal(film.version,version+2)
+  journey.setVisible(false)
+  assert.equal(draw(42),41/173)
+  journey.setVisible(true)
+  assert.equal(draw(173),1)
+  assert.equal(journey.arrived,true)
+  assert.equal(draw(179),1)
+  assert.equal(video.paused,true)
+  journey.back()
+  assert.equal(draw(181),172/173)
+  assert.equal(draw(213),140/173)
+})
+
+test('a masked counter or mid-flight seek restores normal video callbacks',async t=>{
+  for(const seek of [false,true]){
+    let count=54
+    const {video,journey}=await setup(t,true,undefined,{
+      mozPresentedFrames:0,currentTime:54/24,getVideoPlaybackQuality:()=>({totalVideoFrames:count})
+    })
+    assert.equal(journey.clock,54/173)
+    if(seek){
+      journey.back()
+      assert.equal(video.currentTime,(353-54)/24)
+      video.dispatchEvent(new Event('seeked'))
+    }else{
+      count=0
+      assert.equal(journey.clock,54/173)
+    }
+    video.present(seek?353-52:56)
+    assert.equal(journey.clock,(seek?52:56)/173)
+  }
+})
 
 test('the same video texture survives braking, the hold and the return',async t=>{
   const {video,journey,results}=await setup(t)

@@ -86,6 +86,29 @@ export function projectFixtures(pose:number[], size:T.Vector2, start=0, end=fixt
   return points
 }
 
+// Match the conservative fixture cutoffs in lightTrack. Compute the
+// rectangles once per camera pose instead of testing nine fixtures per
+// pixel across the entire sky, tree line and foreground.
+function fixtureBounds(points:T.Vector4[],first:number,porch:number){
+  const windows=new T.Vector4(Infinity,Infinity,-Infinity,-Infinity)
+  const all=new T.Vector4()
+  for(let i=first;i<=porch;i++){
+    const box=i===porch ? all.copy(windows) : windows
+    const {x,y,z,w}=points[2*i],vertical=points[2*i+1]
+    const r=Math.max(Math.hypot(z,w),Math.hypot(vertical.x,vertical.y))
+    if(!r)continue
+    // One extra sensor pixel protects the float32 rounding boundary.
+    const reach=r*(i===porch?34:1.85)+10
+    box.x=Math.min(box.x,x-reach)
+    box.y=Math.min(box.y,y-reach)
+    box.z=Math.max(box.z,x+reach)
+    box.w=Math.max(box.w,y+reach)
+  }
+  if(!Number.isFinite(windows.x))windows.set(1,1,0,0)
+  if(!Number.isFinite(all.x))all.set(1,1,0,0)
+  return [windows,all]
+}
+
 const storeKey="mizu.winter.lights.v1"
 export function readSwitches() {
   try {
@@ -95,7 +118,71 @@ export function readSwitches() {
   return fixtures.map(()=>1)
 }
 
-export function createHouseControls(stage:HTMLElement, paths: Record<House, number[][]>, audio?:WinterAudio) {
+type HousePixels={data:Uint8Array,width:number,height:number}
+
+// Firefox can spend several frames decoding a large bitmap on the calling
+// thread. Keep one worker per visit and fall back to the same decoder if
+// workers are unavailable. The fetch stays on the page with low priority.
+function bitmapDecoder(signal:AbortSignal) {
+  let worker:Worker|undefined
+  const pending=new Map<number,(decoded?:HousePixels)=>void>()
+  let next=0
+  function stop(){
+    worker?.terminate()
+    worker=undefined
+    for(const resolve of pending.values())resolve()
+    pending.clear()
+  }
+  if(typeof Worker!=="undefined" && typeof createImageBitmap==="function"){
+    try{
+      worker=new Worker("/axis/house-maps.js")
+      worker.onmessage=({data:{index,decoded}})=>{
+        const resolve=pending.get(index)
+        pending.delete(index)
+        resolve?.(decoded)
+      }
+      worker.onerror=e=>{e.preventDefault();stop()}
+      worker.onmessageerror=stop
+      signal.addEventListener("abort",stop,{once:true})
+    }catch{stop()}
+  }
+  return async (blob:Blob)=>{
+    if(worker){
+      const index=next++
+      const decoded=await new Promise<HousePixels|undefined>(resolve=>{
+        pending.set(index,resolve)
+        try{worker!.postMessage({index,blob})}catch{stop()}
+      })
+      if(decoded)return decoded
+    }
+    signal.throwIfAborted()
+    return createImageBitmap(blob,{imageOrientation:"flipY",premultiplyAlpha:"none",colorSpaceConversion:"none"})
+  }
+}
+
+// A single door atlas is over 35 MiB when decoded. Fill the texture a
+// strip at a time without resizing, filtering or exposing partial maps.
+// Retain the source pixels for context restoration, as for a normal upload.
+function stageMap(renderer:T.WebGLRenderer,map:T.Texture,pixels:HousePixels) {
+  const {width,height,data}=pixels
+  const rows=Math.max(1,Math.floor(512*1024/width))
+  const dst=new T.Vector2()
+  let y=0
+  return ()=>{
+    if(!y){
+      map.source.dataReady=false
+      try{renderer.initTexture(map)}
+      finally{map.source.dataReady=true}
+    }
+    const end=Math.min(y+rows,height)
+    const strip=new T.DataTexture(data.subarray(4*width*y,4*width*end),width,end-y)
+    renderer.copyTextureToTexture(strip,map,null,dst.set(0,y))
+    y=end
+    return y===height
+  }
+}
+
+export function createHouseControls(stage:HTMLElement, paths: Record<House, number[][]>, audio?:WinterAudio,renderer?:T.WebGLRenderer) {
   const events=new AbortController()
   const options={signal:events.signal}
   const switches=readSwitches()
@@ -108,8 +195,11 @@ export function createHouseControls(stage:HTMLElement, paths: Record<House, numb
     cottage: paths.cottage.map(p=>projectFixtures(p,gate)),
     lodge: paths.lodge.map(p=>projectFixtures(p,gate)),
   }
+  const bounds=(points:T.Vector4[])=>[...fixtureBounds(points,0,4),...fixtureBounds(points,5,8)]
+  const regions={cottage:tracks.cottage.map(bounds),lodge:tracks.lodge.map(bounds)}
   const u={
     frames:{value:start}, restPose:{value:start}, valleyPose:{value:start},
+    fixtureRegions:{value:bounds(start)},
     toArrival:{value:new T.Matrix3()}, arrivalOffset:{value:new T.Vector3()},
     nearPorch:{value:0},
     power:{value:levels}, pivot:{value:new T.Vector4()},
@@ -126,10 +216,8 @@ export function createHouseControls(stage:HTMLElement, paths: Record<House, numb
   let pan=0,panGoal=0
   let drag: {id:number,x:number,y:number,initial:number,width:number,moved:boolean}|undefined
   let generation=0
-  let bitmapLoader:T.ImageBitmapLoader|undefined
-  // Publish at most one decoded map per draw. The room and door sheets
-  // are large enough that uploading both on a single frame drops snow ticks.
-  const uploads:{slot:typeof u.rooms,map:T.Texture}[]=[]
+  let loading:AbortController|undefined
+  const uploads:{slot:typeof u.rooms,map:T.Texture,step?:()=>boolean}[]=[]
   let departure:(()=>void)|undefined
   const buttons=new Map<number,HTMLButtonElement>()
   function position(i:number){
@@ -196,8 +284,8 @@ export function createHouseControls(stage:HTMLElement, paths: Record<House, numb
   }
   function reset() {
     generation++
-    bitmapLoader?.abort()
-    bitmapLoader=undefined
+    loading?.abort()
+    loading=undefined
     for(const {map} of uploads)map.dispose()
     uploads.length=0
     buttons.clear()
@@ -229,20 +317,25 @@ export function createHouseControls(stage:HTMLElement, paths: Record<House, numb
     u.pivot.value.fromArray(homes[name].anchor)
     keys(name).forEach(makeButton)
     const request=generation
-    // Decode the WebP sheets before WebGL sees them. An HTML image can
-    // still trigger a synchronous decode at upload, even after decode().
-    // WebGL ignores flipY for ImageBitmaps, so flip during decoding.
-    const loader=typeof createImageBitmap==="function"
-      ? new T.ImageBitmapLoader().setOptions({imageOrientation:"flipY",premultiplyAlpha:"none"}).setPriority("low")
-      : undefined
-    bitmapLoader=loader
-    const load=async (key:string,slot:typeof u.rooms)=>{
+    const {signal}=loading=new AbortController()
+    const maps=[["rooms",u.rooms],["projection",u.depths],["ground",u.groundPass],["door-v59",u.doors]] as const
+    const decode=bitmapDecoder(signal)
+    const load=async ([key,slot]:typeof maps[number])=>{
       const url="/axis/flight/"+name+"-"+key+".webp"
       let map:T.Texture
-      if(loader){
-        const bitmap=await loader.loadAsync(url)
-        map=new T.Texture(bitmap)
-        map.addEventListener("dispose",()=>bitmap.close())
+      let step:(()=>boolean)|undefined
+      if(typeof createImageBitmap==="function"){
+        const response=await fetch(url,{signal,priority:"low"})
+        if(!response.ok)throw Error("Missing house texture "+key)
+        const image=await decode(await response.blob())
+        if("data" in image){
+          map=new T.DataTexture(image.data,image.width,image.height)
+          map.magFilter=T.LinearFilter
+          if(renderer)step=stageMap(renderer,map,image)
+        }else{
+          map=new T.Texture(image)
+          map.addEventListener("dispose",()=>image.close())
+        }
         map.needsUpdate=true
       } else {
         map=await new T.TextureLoader().loadAsync(url)
@@ -250,10 +343,10 @@ export function createHouseControls(stage:HTMLElement, paths: Record<House, numb
       if(request!==generation){map.dispose();return}
       map.generateMipmaps=false
       map.minFilter=T.LinearFilter
-      uploads.push({slot,map})
+      uploads.push({slot,map,step})
     }
-    Promise.all([load("rooms",u.rooms),load("projection",u.depths),load("door-v59",u.doors),load("ground",u.groundPass)])
-      .catch(()=>{if(request===generation)onError()})
+    Promise.all(maps.map(load)).catch(()=>{if(request===generation)onError()})
+      .finally(()=>{if(request===generation)loading?.abort()})
   }
   function point(e:PointerEvent) {
     if(!enabled || leaving)return
@@ -280,10 +373,11 @@ export function createHouseControls(stage:HTMLElement, paths: Record<House, numb
   function update(index:number,arrived:boolean,dt:number,visibleWidth:number,focus:number) {
     u.frames.value=current && index ? tracks[current][index] : start
     if(!current) {u.blendIn.value=u.closeUp.value=0;return 0}
+    u.fixtureRegions.value=regions[current][index]
     const {first,porch}=homes[current]
     // Reserve the first few frames for the video decoder. These maps only
     // become visible at frame 72. Keep processing even after a slow load.
-    if(index>=8 && uploads.length){
+    if(index>=8 && uploads.length && (uploads[0].step?.()??true)){
       const {slot,map}=uploads.shift()!
       slot.value=map
       available=!!(u.rooms.value && u.depths.value && u.doors.value && u.groundPass.value)

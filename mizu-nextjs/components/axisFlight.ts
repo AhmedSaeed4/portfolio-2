@@ -75,10 +75,10 @@ function createBackdrop(lights:T.Vector2, rooms:ReturnType<typeof createHouseCon
   return screen
 }
 
-export function createFlight(stage:HTMLElement,lights:T.Vector2,audio:WinterAudio) {
+export function createFlight(stage:HTMLElement,lights:T.Vector2,audio:WinterAudio,renderer:T.WebGLRenderer) {
   const camera=new T.PerspectiveCamera(50,1,.12,1800)
   const scene=new T.Scene()
-  const rooms=createHouseControls(stage,paths,audio)
+  const rooms=createHouseControls(stage,paths,audio,renderer)
   const screen=createBackdrop(lights,rooms)
   const lens=createLensSnow()
   scene.add(screen,lens.mesh)

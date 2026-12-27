@@ -3,6 +3,7 @@
 // passes only where the user can change the room, a hinge or its illumination.
 export const houseShader = `
   uniform vec4 frames[18], restPose[18], valleyPose[18], pivot;
+  uniform vec4 fixtureRegions[4];
   uniform mat3 toArrival;
   uniform vec3 arrivalOffset;
   uniform float nearPorch;
@@ -167,6 +168,7 @@ export const houseShader = `
     }
     float stable=(1.-smoothstep(1.,4.,distance(at,previous)))*
                  smoothstep(.58,.70,texture2D(depths,sensor(at/gate)).r);
+    if(stable<=0.)return tracked;
     return mix(tracked,entrance(tracked,at,true),nearPorch*stable);
   }
   // V57 packs two 192 x 128 crops across, in three rows: unlit,
@@ -274,12 +276,18 @@ export const houseShader = `
     result=distantLight(result,i,coord,0.,distant*max(doorway,ground));
     return mix(base,result,spill);
   }
-  vec3 lightTrack(vec3 base,vec2 p) {
+  bool inRegion(vec2 p,vec4 bounds){
+    return all(greaterThanEqual(p,bounds.xy)) && all(lessThanEqual(p,bounds.zw));
+  }
+  vec3 fixtures(vec3 base,vec2 p) {
     // Process the windows first and protect lit panes from the broader
     // lantern falloff. The other house may be visible along either route.
-    base=sideSnow(base,p);
+    bool west=inRegion(p,power[4]>=.9999?fixtureRegions[0]:fixtureRegions[1]);
+    bool east=inRegion(p,power[8]>=.9999?fixtureRegions[2]:fixtureRegions[3]);
+    if(!west && !east)return base;
     float glassMask=0.;
     for(int i=0;i<9;i++){
+      if(i<5 ? !west : !east)continue;
       bool selected=leftHouse==(i<5);
       bool lamp=i==4 || i==8;
       float porch= i<5 ? power[4]:power[8];
@@ -328,6 +336,10 @@ export const houseShader = `
         glassMask=max(glassMask,frameMask*blendIn);
       }
     }
+    return base;
+  }
+  vec3 lightTrack(vec3 base,vec2 p) {
+    base=fixtures(sideSnow(base,p),p);
     if(nearPorch>0. && (p.y>820. || feather(p-pivot.xy+vec2(120.),sheet+vec2(240.),1.)>0.))
       return approach(base,p);
     return base;
