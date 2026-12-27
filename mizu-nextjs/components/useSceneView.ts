@@ -17,6 +17,12 @@ export function useSceneView() {
     let tap: PointerEvent | undefined
     const inert: HTMLElement[] = []
 
+    function setImmersed(value: boolean) {
+      if (stage.hasAttribute("data-immersed") === value) return
+      stage.toggleAttribute("data-immersed", value)
+      // Notify audio during the entry gesture, including viewport-only fullscreen.
+      stage.dispatchEvent(new Event("immersionchange"))
+    }
     function bounds(box: DOMRect) {
       return {
         top: box.top + "px", left: box.left + "px",
@@ -30,7 +36,7 @@ export function useSceneView() {
       active = closing = false
       delete stage.dataset.active
       delete stage.dataset.moving
-      delete stage.dataset.immersed
+      setImmersed(false)
       delete stage.dataset.lenisPrevent
       stage.removeAttribute("role")
       stage.removeAttribute("aria-modal")
@@ -65,7 +71,7 @@ export function useSceneView() {
       const from = bounds(slot.getBoundingClientRect())
       active = true
       stage.dataset.active = ""
-      stage.dataset.immersed = ""
+      setImmersed(true)
       stage.dataset.lenisPrevent = ""
       stage.setAttribute("role", "dialog")
       stage.setAttribute("aria-modal", "true")
@@ -94,7 +100,7 @@ export function useSceneView() {
     function leave() {
       if (!active || closing) return
       closing = true
-      delete stage.dataset.immersed
+      setImmersed(false)
       const from = bounds(stage.getBoundingClientRect())
       from.borderRadius = getComputedStyle(stage).borderRadius
       transition(from, bounds(slot.getBoundingClientRect()))

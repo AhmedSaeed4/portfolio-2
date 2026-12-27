@@ -1,4 +1,4 @@
-// Web Audio is created on the Winter gesture. No media elements, playback
+// Web Audio starts on entry to an expanded winter scene. No media elements, playback
 // promises, or network round trips are on the critical path for a visit.
 const preference="mizu.winter.muted.v1"
 export function winterMuted(){
@@ -40,7 +40,8 @@ export function createWinterAudio(stage:HTMLElement){
   let lastFrame=-1, lastChange=0, speed=0, shelter=0, side=0
   let lastWind=-1, lastAir=-1
   const live=new Set<AudioBufferSourceNode>()
-  const audible=()=>winter && !muted && visible && !document.hidden && !signal.aborted
+  const enabled=()=>winter && !muted && stage.hasAttribute("data-immersed") && !signal.aborted
+  const audible=()=>enabled() && visible && !document.hidden
 
   async function load(ctx:AudioContext,layer:Layer,output:AudioNode){
     const response=await fetch("/axis/audio/"+layer+".mp3",{signal})
@@ -81,6 +82,9 @@ export function createWinterAudio(stage:HTMLElement){
   }
 
   function sync(){
+    if(!context && enabled()){
+      try{init()}catch{/* Winter remains interactive without Web Audio. */}
+    }
     const ctx=context
     if(!ctx || !master || signal.aborted)return
     clearTimeout(sleep)
@@ -100,15 +104,12 @@ export function createWinterAudio(stage:HTMLElement){
   }
   function enable(value:boolean){
     winter=value
-    if(value && !muted){
-      try{init()}catch{/* Winter remains interactive without Web Audio. */}
-    }
     sync()
   }
   function mute(value:boolean){
     muted=value
     try{sessionStorage.setItem(preference,value?"1":"0")}catch{/* Private browsing. */}
-    enable(winter)
+    sync()
   }
 
   function play(cue:Cue,x=0,rate=1){
@@ -160,12 +161,13 @@ export function createWinterAudio(stage:HTMLElement){
     }
   }
 
-  // A scroll away from an embedded valley should be as quiet as a tab switch.
+  // Returning to a visible tab must never unmute the embedded preview.
   const observer=new IntersectionObserver(([entry])=>{
     visible=entry.isIntersecting
     sync()
   })
   observer.observe(stage)
+  stage.addEventListener("immersionchange",sync,{signal})
   document.addEventListener("visibilitychange",sync,{signal})
   stage.addEventListener("pointerup",()=>{
     if(context && context.state!=="running" && audible())sync()

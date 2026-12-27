@@ -55,8 +55,8 @@
 }
 @media (max-width:600px) { .season { min-width: 92px; padding-inline: 10px; gap: 6px; font-size: 13px; } }
 .season:focus-visible, .sound:focus-visible { outline: 2px solid white; outline-offset: 3px; }
-.sound { left: auto; right: max(var(--intro-padding), env(safe-area-inset-right)); min-width: 44px; padding: 0; cursor: pointer; }
-.stage[data-active] .sound { right: calc(max(var(--intro-padding), env(safe-area-inset-right)) + 54px); }
+.sound { display: none; left: auto; right: calc(max(var(--intro-padding), env(safe-area-inset-right)) + 54px); min-width: 44px; padding: 0; cursor: pointer; }
+.stage[data-immersed] .sound { display: inline-flex; }
 .stage[data-loading] .season svg { animation: route-loading 1s ease-in-out infinite alternate; }
 @keyframes route-loading { to { opacity: .28; } }
 @media (hover:hover) and (pointer:fine) { .season:hover, .sound:hover { background: #081423; } }

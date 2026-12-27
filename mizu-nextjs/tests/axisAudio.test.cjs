@@ -9,6 +9,12 @@ const js=ts.transpileModule(fs.readFileSync("components/axisAudio.ts","utf8"),{
 function setup(initial){
   const timers=new Set(),contexts=[],audioFiles=[],storage=new Map()
   const stage=new EventTarget(),document=new EventTarget()
+  let immersed=false
+  stage.hasAttribute=name=>name==="data-immersed" && immersed
+  function expand(value){
+    immersed=value
+    stage.dispatchEvent(new Event("immersionchange"))
+  }
   const key="mizu.winter.muted.v1"
   storage.set(key,initial)
   const param=()=>({value:0,setTargetAtTime(value){this.value=value}})
@@ -43,17 +49,50 @@ function setup(initial){
   new Function("exports","AudioContext","window","document","IntersectionObserver","sessionStorage","fetch","clearTimeout",js)(
     api,AudioContext,win,document,Observer,session,fetch,fn=>timers.delete(fn)
   )
-  function hide(hidden){
-    document.hidden=hidden
-    document.dispatchEvent(new Event("visibilitychange"))
+  function finishFade(){
     for(const fn of timers)fn()
     timers.clear()
   }
-  return {contexts,audioFiles,hide,mixer:api.createWinterAudio(stage),preference:api.winterMuted}
+  function hide(hidden){
+    document.hidden=hidden
+    document.dispatchEvent(new Event("visibilitychange"))
+    finishFade()
+  }
+  return {contexts,audioFiles,hide,expand,finishFade,mixer:api.createWinterAudio(stage),preference:api.winterMuted}
 }
 
+test("the winter preview is silent before entry, on exit and after a tab switch",async()=>{
+  const {mixer,contexts,audioFiles,expand,finishFade,hide}=setup()
+  mixer.enable(true)
+  mixer.mix(1,0)
+  hide(true)
+  hide(false)
+  assert.equal(contexts.length,0)
+  assert.deepEqual(audioFiles,[])
+  expand(true)
+  assert.equal(contexts.length,1)
+  await new Promise(resolve=>setImmediate(resolve))
+  const [ctx]=contexts
+  assert.equal(ctx.gains[0].value,1)
+  assert.equal(ctx.sources.length,2)
+  expand(false)
+  assert.equal(ctx.gains[0].value,0)
+  mixer.play("latch")
+  finishFade()
+  assert.equal(ctx.state,"suspended")
+  hide(true)
+  hide(false)
+  assert.equal(ctx.state,"suspended")
+  expand(true)
+  assert.equal(ctx.state,"running")
+  assert.equal(ctx.sources.length,2)
+  assert.equal(contexts.length,1)
+  mixer.dispose()
+})
+
 test("winter audio loads on demand, respects mute and never stacks loops on resume",async()=>{
-  const {mixer,contexts,audioFiles,hide,preference}=setup("1")
+  const {mixer,contexts,audioFiles,hide,preference,expand}=setup("1")
+  expand(true)
   mixer.enable(true)
   assert.equal(contexts.length,0)
   mixer.mute(false)
@@ -72,7 +111,10 @@ test("winter audio loads on demand, respects mute and never stacks loops on resu
   mixer.enable(false)
   mixer.enable(true)
   mixer.mute(true)
+  expand(false)
+  expand(true)
   mixer.play("latch")
+  assert.equal(ctx.gains[0].value,0)
   assert.equal(preference(),true)
   assert.equal(ctx.sources.length,3)
   assert.equal(contexts.length,1)
@@ -81,7 +123,9 @@ test("winter audio loads on demand, respects mute and never stacks loops on resu
 })
 
 test("air follows each camera path and falls quiet at the porch and valley",()=>{
-  const {mixer,contexts}=setup()
+  const {mixer,contexts,expand}=setup()
+  expand(true)
+  assert.equal(contexts.length,0)
   mixer.enable(true)
   const [ctx]=contexts
   for(const name of ["lodge","cottage"]){
