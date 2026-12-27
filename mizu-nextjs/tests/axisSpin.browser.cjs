@@ -3,6 +3,30 @@ const assert=require("node:assert/strict")
 const {test}=require("node:test")
 const {chromium}=require("playwright")
 
+test("a repeated slash and a transient geometry failure do not strand the garden on its poster",async()=>{
+  const browser=await chromium.launch({
+    executablePath:process.env.CHROMIUM_PATH,
+    args:process.platform==="win32"?["--enable-gpu","--use-angle=d3d11"]:["--enable-gpu"],
+  })
+  try{
+    const page=await browser.newPage()
+    const origin=process.env.PAGES_URL || "http://localhost:3000"
+    // Pages serves the root HTML for // without changing the address bar.
+    // Next dev normally redirects it, which masks the hydration bug.
+    const html=await page.request.get(origin+"/")
+    assert.equal(html.status(),200)
+    let attempts=0
+    await page.route("**/axis/axis.bin",route=>++attempts===1
+      ? route.fulfill({status:503,body:"Temporary failure"}) : route.continue())
+    await page.route(url=>url.pathname==="//",route=>route.fulfill({response:html}))
+    await page.goto(origin+"//?path=a//b#test//scene",{waitUntil:"domcontentloaded"})
+    await page.locator("[data-axis-live]").scrollIntoViewIfNeeded()
+    await page.waitForSelector('[data-axis-live][style*="opacity: 1"]')
+    assert.equal(page.url(),origin+"/?path=a//b#test//scene")
+    assert.equal(attempts,2)
+  }finally{await browser.close()}
+})
+
 test("garden spins by itself, a flick reveals winter, and only entry enables sound",async()=>{
   const browser=await chromium.launch({
     executablePath:process.env.CHROMIUM_PATH,
@@ -30,7 +54,7 @@ test("garden spins by itself, a flick reveals winter, and only entry enables sou
       }else await page.mouse.move(x-130,y,{steps:2})
       await page.mouse.up()
     }
-    await page.goto("http://localhost:3000/",{waitUntil:"domcontentloaded"})
+    await page.goto((process.env.PAGES_URL || "http://localhost:3000")+"/",{waitUntil:"domcontentloaded"})
     await centre()
     await page.waitForSelector('[data-axis-live][style*="opacity: 1"]')
     await page.mouse.wheel(0,130)

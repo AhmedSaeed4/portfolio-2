@@ -35,7 +35,9 @@ function AxisCanvas() {
     setMuted(winterMuted());
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     let controller: AbortController | undefined;
-    function update() {
+    let retry: number | undefined;
+    function start(retrying: boolean) {
+      clearTimeout(retry);
       controller?.abort();
       setVisit(undefined);
       setScene(undefined);
@@ -50,13 +52,20 @@ function AxisCanvas() {
         const live = await startAxis(canvas, signal, audio, reveal);
         if (!signal.aborted) { setVisit(undefined); setScene(live); }
       }).catch(() => {
-        if (!signal.aborted) { controller?.abort(); setStaticView(true); }
+        if (signal.aborted) return;
+        controller?.abort();
+        // One failed asset request shouldn't strand a capable browser on
+        // the poster. Keep the accessible fallback for persistent failures.
+        if (retrying) setStaticView(true);
+        else retry = window.setTimeout(() => start(true), 600);
       });
     }
+    const update = () => start(false);
     update();
     reduced.addEventListener("change", update);
     return () => {
       reduced.removeEventListener("change", update);
+      clearTimeout(retry);
       controller?.abort();
       audio.dispose();
       sound.current = null;

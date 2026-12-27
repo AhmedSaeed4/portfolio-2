@@ -7,6 +7,17 @@ const fps = 24
 export const arrival = 173
 const holdFrames = 6
 const last = 2 * arrival + 1 + holdFrames
+const turnaround = last - arrival
+const returnSpeed = arrival / (fps * 4.6)
+
+// Keep drawing the last uploaded frame while a mid-flight seek resolves.
+// A browser can report "seeked" at zero on a server without byte ranges.
+class JourneyTexture extends T.VideoTexture {
+  held = false
+  override set needsUpdate(value: boolean) {
+    if (!this.held) super.needsUpdate = value
+  }
+}
 
 export function createJourney(name: House, complete: (error: boolean) => void) {
   const controller = new AbortController()
@@ -15,43 +26,58 @@ export function createJourney(name: House, complete: (error: boolean) => void) {
   video.muted = true
   video.playsInline = true
   video.preload = "auto"
-  let film: T.VideoTexture | undefined
+  const url = "/axis/flight/" + name + ".mp4"
+  let localUrl: string | undefined
+  let firstFrame = 0
+  let film: JourneyTexture | undefined
   let phase: "loading" | "in" | "arrived" | "seeking" | "out" = "loading"
   let frame = 0
+  let parked = false
   let callback: number | undefined
   let visible = true
+  let bufferTimer: number | undefined
   let timeout = window.setTimeout(fail, 45000)
 
   function dispose() {
     controller.abort()
+    clearTimeout(bufferTimer)
     clearTimeout(timeout)
     if (callback !== undefined) video.cancelVideoFrameCallback(callback)
     video.pause()
     film?.dispose()
     video.removeAttribute("src")
     video.load()
+    if (localUrl) URL.revokeObjectURL(localUrl)
   }
 
   function fail() {
     if (!signal.aborted) complete(true)
   }
 
+  function shouldPlay() {
+    return visible && !signal.aborted &&
+      (phase === "in" || phase === "out" || (phase === "arrived" && !parked))
+  }
+
   function play() {
-    if (!visible || (phase !== "in" && phase !== "out")) return
+    if (!shouldPlay()) return
     video.play().catch(() => {
-      if (visible && !video.seeking && (phase === "in" || phase === "out")) fail()
+      if (shouldPlay() && !video.seeking && video.paused) fail()
     })
   }
 
   function display(time: number) {
     if (phase === "in") {
       frame = Math.min(arrival, Math.round(time * fps))
-      if (frame === arrival) {
-        phase = "arrived"
-        video.pause()
-      }
+      if (frame === arrival) phase = "arrived"
     } else if (phase === "out") {
-      frame = Math.max(0, Math.min(frame, last - Math.round(time * fps)))
+      frame = Math.max(0, Math.min(frame, last - firstFrame - Math.round(time * fps)))
+    }
+    // The first return frame is already next in this movie. Let the decoder
+    // coast through the identical frames while the house is interactive.
+    if (phase === "arrived" && !parked && Math.round(time * fps) >= turnaround - 1) {
+      parked = true
+      video.pause()
     }
   }
 
@@ -67,11 +93,19 @@ export function createJourney(name: House, complete: (error: boolean) => void) {
 
   function ready() {
     if (phase !== "loading" || signal.aborted) return
+    clearTimeout(bufferTimer)
     clearTimeout(timeout)
-    film = new T.VideoTexture(video)
+    film = new JourneyTexture(video)
     phase = "in"
     watch()
     play()
+  }
+  // canplay can fire with only a few frames available. Give the selected
+  // path a short head start while the valley and its snow keep animating.
+  function buffer() {
+    if (phase !== "loading" || video.readyState < video.HAVE_FUTURE_DATA) return
+    if (video.buffered.length && video.buffered.end(0) >= 1.25) ready()
+    else bufferTimer ??= window.setTimeout(ready, 1200)
   }
   video.addEventListener("error", fail, {signal})
   video.addEventListener("waiting", () => {
@@ -86,24 +120,83 @@ export function createJourney(name: House, complete: (error: boolean) => void) {
   }, {signal})
   // Stream only the selected path. Keep the last decoded frame on the GPU
   // while the live weather continues over the stationary camera.
-  video.src = "/axis/flight/" + name + ".mp4"
-  if (video.readyState >= video.HAVE_FUTURE_DATA) ready()
-  else video.addEventListener("canplay", ready, {once:true, signal})
+  video.addEventListener("canplay", buffer, {signal})
+  video.addEventListener("progress", buffer, {signal})
+  video.src = url
+  buffer()
+
+  function returnTrip() {
+    clearTimeout(timeout)
+    phase = "out"
+    video.playbackRate = returnSpeed
+    play()
+  }
+
+  // Pages builds contain lossless tails beginning at the return keyframes.
+  // Keep the full film as a fallback for other static builds and dev.
+  async function localSeek(target: number) {
+    try {
+      // Release the pending stream so it doesn't compete for bandwidth.
+      video.removeAttribute("src")
+      video.load()
+      const base = "/axis/flight/" + name
+      let data: Blob | undefined
+      try {
+        const manifest = await fetch(base + "-returns.json", {signal})
+        if (manifest.ok) {
+          const keys: number[] = await manifest.json()
+          const start = keys.filter(k => Number.isInteger(k) && k >= turnaround && k <= last - frame).pop()
+          if (start !== undefined) {
+            const clip = await fetch(base + "-from-" + start + ".mp4", {signal})
+            if (clip.ok && clip.headers.get("content-type")?.startsWith("video/")) {
+              data = await clip.blob()
+              firstFrame = start
+            }
+          }
+        }
+      } catch {
+        if (signal.aborted) return
+      }
+      if (!data) {
+        const response = await fetch(url, {signal, cache:"force-cache"})
+        if (!response.ok) return fail()
+        data = await response.blob()
+      }
+      if (signal.aborted) return
+      localUrl = URL.createObjectURL(data)
+      video.addEventListener("loadedmetadata", () => seek(target - firstFrame / fps), {once:true, signal})
+      video.src = localUrl
+    } catch { fail() }
+  }
+
+  function seek(target: number) {
+    video.addEventListener("seeked", () => {
+      if (Math.abs(video.currentTime - target) > 1 / fps) {
+        if (localUrl) return fail()
+        return void localSeek(target)
+      }
+      film!.held = false
+      film!.needsUpdate = true
+      returnTrip()
+    }, {once:true, signal})
+    video.currentTime = target
+  }
 
   function back() {
     if (phase === "seeking" || phase === "out") return
     if (!frame) return complete(false)
+    if (phase === "arrived") return returnTrip()
     phase = "seeking"
+    film!.held = true
     video.pause()
     clearTimeout(timeout)
-    timeout = window.setTimeout(fail, 15000)
-    video.addEventListener("seeked", () => {
-      clearTimeout(timeout)
-      phase = "out"
-      video.playbackRate = arrival / (fps * 4.6)
-      play()
-    }, {once:true, signal})
-    video.currentTime = (last - frame) / fps
+    timeout = window.setTimeout(fail, 45000)
+    const target = (last - frame) / fps
+    const ranges = video.seekable
+    for (let i = 0; i < ranges.length; i++) {
+      if (ranges.start(i) <= target && target <= ranges.end(i)) return seek(target)
+    }
+    void localSeek(target)
   }
 
   return {
@@ -116,7 +209,7 @@ export function createJourney(name: House, complete: (error: boolean) => void) {
         video.pause()
       }
     },
-    get loading() { return phase === "loading" },
+    get loading() { return phase === "loading" || phase === "seeking" },
     get approaching() { return phase === "in" },
     get arrived() { return phase === "arrived" },
     get clock() {

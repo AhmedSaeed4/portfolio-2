@@ -27,6 +27,15 @@ variables or frontend files.
 generated copy from out/: the legacy file exceeds Pages' 25 MiB asset limit.
 The preparation script also checks all other generated assets against that limit.
 
+The winter flights use silent, single-track H.264 movies with 354 frames at
+24 fps. Frame 180 starts the return and must be a keyframe. The Pages build
+copies the return footage from each subsequent keyframe into shorter clips in
+`out/axis/flight`. Only early returns on browsers unable to seek the original
+movie need these clips. Keep the generated manifests and videos together.
+To test the double-slash entry and spin against the export, set `PAGES_URL`
+to the local Pages origin and run `node --test tests/axisSpin.browser.cjs`
+with Playwright available.
+
 ## Nami backend connection (Vercel)
 
 Deploy `backend/` as its own Vercel project (root directory `backend`, no

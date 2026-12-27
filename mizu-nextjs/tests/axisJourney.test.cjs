@@ -7,9 +7,11 @@ const js = ts.transpileModule(fs.readFileSync('components/axisJourney.ts','utf8'
   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},
 }).outputText
 
-async function setup(t, ready = true) {
+async function setup(t, ready = true, fetchMovie = () => { throw Error("unexpected download") }) {
   const video = Object.assign(new EventTarget(), {
     HAVE_FUTURE_DATA:3, readyState:ready ? 3 : 0, paused:true,
+    buffered:{length:1,end:()=>2},
+    seekable:{length:1,start:()=>0,end:()=>14.75},
     play(){ this.paused=false; return Promise.resolve() },
     pause(){ this.paused=true },
     removeAttribute(){}, load(){},
@@ -18,10 +20,14 @@ async function setup(t, ready = true) {
     present(frame){ this.next(0,{mediaTime:frame/24}) },
   })
   const three = {
-    VideoTexture:class { dispose(){} },
+    VideoTexture:class {
+      version=0
+      set needsUpdate(value){if(value)this.version++}
+      dispose(){}
+    },
   }
   const api={}
-  new Function('exports','require','document','window',js)(api,()=>three,{createElement:()=>video},globalThis)
+  new Function('exports','require','document','window','fetch',js)(api,()=>three,{createElement:()=>video},globalThis,fetchMovie)
   const results=[]
   const journey=api.createJourney('lodge',failed=>{
     journey.dispose()
@@ -42,16 +48,18 @@ test('the same video texture survives braking, the hold and the return',async t=
   assert.equal(journey.approaching,true)
   assert.ok(journey.clock<1)
   video.present(175) // a delayed frame callback in the short hold
-  assert.equal(video.paused,true)
+  assert.equal(journey.arrived,true)
   assert.equal(journey.clock,1)
   assert.equal(journey.approaching,false)
   assert.equal(journey.texture,approach)
+  video.present(179)
+  assert.equal(video.paused,true)
   journey.setVisible(false)
   journey.setVisible(true)
   assert.equal(video.paused,true)
   journey.back()
-  assert.equal(video.currentTime,180/24)
-  video.dispatchEvent(new Event('seeked'))
+  assert.equal(video.currentTime,undefined,"a normal return must never seek")
+  assert.equal(video.playbackRate,173/(24*4.6))
   assert.equal(video.paused,false)
   video.present(181)
   assert.equal(journey.texture,approach)
@@ -60,6 +68,87 @@ test('the same video texture survives braking, the hold and the return',async t=
   assert.equal(journey.clock,0)
   video.dispatchEvent(new Event('ended'))
   assert.deepEqual(results,[false])
+})
+
+test('a quick return during the hold plays through without jumping or re-parking',async t=>{
+  const {video,journey}=await setup(t)
+  video.seekable={length:0}
+  video.present(173)
+  journey.back()
+  video.present(179)
+  assert.equal(video.paused,false)
+  assert.equal(video.currentTime,undefined)
+  assert.equal(journey.clock,1)
+  video.present(184)
+  assert.equal(journey.clock,169/173)
+})
+
+test('a few frames of buffered video do not trigger a premature start',async t=>{
+  const {video,journey}=await setup(t,false)
+  video.readyState=3
+  video.buffered.end=()=>.3
+  video.dispatchEvent(new Event('canplay'))
+  assert.equal(journey.loading,true)
+  assert.equal(video.paused,true)
+  video.buffered.end=()=>1.3
+  video.dispatchEvent(new Event('progress'))
+  assert.equal(video.paused,false)
+  assert.equal(journey.loading,false)
+})
+
+for(const noRanges of [true,false])test(noRanges?'unseekable mid-flight return uses a local copy':'seeked at zero cannot expose the approach again',async t=>{
+  const urls=[]
+  const {video,journey}=await setup(t,true,async url=>{
+    urls.push(url)
+    if(url.endsWith('.json'))return new Response(null,{status:404})
+    return new Response(new Blob(['mp4']))
+  })
+  if(noRanges)video.seekable.end=()=>0
+  video.present(99)
+  const film=journey.texture
+  journey.back()
+  if(!noRanges){
+    video.currentTime=0
+    video.dispatchEvent(new Event('seeked'))
+  }else assert.equal(video.currentTime,undefined)
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.deepEqual(urls,['/axis/flight/lodge-returns.json','/axis/flight/lodge.mp4'])
+  assert.match(video.src,/^blob:/)
+  video.present(0)
+  film.needsUpdate=true
+  assert.equal(film.version,0)
+  assert.equal(journey.clock,99/173)
+  assert.equal(video.paused,true)
+  video.dispatchEvent(new Event('loadedmetadata'))
+  assert.equal(video.currentTime,(353-99)/24)
+  video.dispatchEvent(new Event('seeked'))
+  assert.equal(video.paused,false)
+  assert.equal(film.version,1)
+  video.present(353-95)
+  assert.equal(journey.clock,95/173)
+})
+
+test('the shortest matching return clip drives the original timeline',async t=>{
+  const urls=[]
+  const {video,journey}=await setup(t,true,async url=>{
+    urls.push(url)
+    if(url.endsWith('.json'))return Response.json([180,228,260,307])
+    return new Response('clip',{headers:{'content-type':'video/mp4'}})
+  })
+  video.seekable.end=()=>0
+  video.present(57)
+  journey.back()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.deepEqual(urls,['/axis/flight/lodge-returns.json','/axis/flight/lodge-from-260.mp4'])
+  video.dispatchEvent(new Event('loadedmetadata'))
+  assert.ok(Math.abs(video.currentTime-36/24)<1e-6)
+  video.dispatchEvent(new Event('seeked'))
+  video.present(36)
+  assert.equal(journey.clock,57/173)
+  video.present(44)
+  assert.equal(journey.clock,49/173)
+  video.present(93)
+  assert.equal(journey.clock,0)
 })
 
 test('both rendered camera tracks start on the same overlook and include every frame',()=>{

@@ -1,6 +1,7 @@
 import { readdir, stat, rm, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import nextEnv from "@next/env";
+import { prepareReturns } from "./prepare-returns.mjs";
 
 nextEnv.loadEnvConfig(process.cwd());
 
@@ -30,6 +31,14 @@ await writeFile("out/_headers", headers.replace("connect-src 'self'", `connect-s
 // Legacy reference video is unused by the site and exceeds Pages' asset limit.
 // Keep public/showreel.mp4 intact; exclude only its generated deployment copy.
 await rm("out/showreel.mp4", { force: true });
+
+// An interrupted flight can resume from the nearest return keyframe even
+// when the static host does not support byte ranges.
+for (const house of ["cottage", "lodge"]) {
+  const directory = "out/axis/flight";
+  const starts = await prepareReturns(directory, house);
+  await writeFile(join(directory, house + "-returns.json"), JSON.stringify(starts));
+}
 
 async function checkAssets(directory) {
   for (const entry of await readdir(directory, { withFileTypes: true })) {
