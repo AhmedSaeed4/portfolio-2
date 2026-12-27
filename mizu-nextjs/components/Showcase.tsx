@@ -1,32 +1,56 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "@/components/PageLink";
 import { allWork } from "@/data/projects";
 import { homeContent } from "@/data/home";
 import { workPresentations } from "@/data/work";
 import ProjectArtwork from "@/components/ProjectArtwork";
+import { useSceneView } from "./useSceneView";
+import { createSpinGesture } from "./axisSpin";
+import { createWinterAudio, winterMuted, type WinterAudio } from "./axisAudio";
+import type { House } from "./axisFlight";
 import styles from "./Showcase.module.css";
 
 function AxisCanvas() {
   const ref = useRef<HTMLCanvasElement>(null);
+  const [winter, setWinter] = useState(false);
+  const sound = useRef<WinterAudio | null>(null);
+  const [muted, setMuted] = useState(false);
+  const [visit, setVisit] = useState<House>();
+  const [tripError, setTripError] = useState(false);
+  const control = useRef<HTMLButtonElement>(null);
+  const [scene, setScene] = useState<Awaited<ReturnType<typeof import("./axisScene").startAxis>>>();
+  const [staticView, setStaticView] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const reveal = useCallback(() => {
+    sound.current?.enable(true);
+    setFailed(false);
+    setWinter(true);
+  }, []);
   useEffect(() => {
     const canvas = ref.current!;
+    const audio = createWinterAudio(canvas.parentElement!);
+    sound.current = audio;
+    setMuted(winterMuted());
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     let controller: AbortController | undefined;
     function update() {
       controller?.abort();
+      setVisit(undefined);
+      setScene(undefined);
       canvas.style.opacity = "0";
-      canvas.tabIndex = -1;
-      if (reduced.matches || !window.WebGL2RenderingContext) return;
+      const fallback = reduced.matches || !window.WebGL2RenderingContext;
+      setStaticView(fallback);
+      if (fallback) return;
       controller = new AbortController();
       const { signal } = controller;
       import("./axisScene").then(async ({ startAxis }) => {
         if (signal.aborted) return;
-        await startAxis(canvas, signal);
-        if (!signal.aborted) canvas.tabIndex = 0;
+        const live = await startAxis(canvas, signal, audio, reveal);
+        if (!signal.aborted) { setVisit(undefined); setScene(live); }
       }).catch(() => {
-        if (!signal.aborted) controller?.abort();
+        if (!signal.aborted) { controller?.abort(); setStaticView(true); }
       });
     }
     update();
@@ -34,13 +58,147 @@ function AxisCanvas() {
     return () => {
       reduced.removeEventListener("change", update);
       controller?.abort();
+      audio.dispose();
+      sound.current = null;
     };
-  }, []);
-  return <canvas ref={ref} width="1920" height="880" tabIndex={-1}
-    aria-label="MIZU sculpture. Drag to spin or tap to reverse. Arrow keys set direction. Space pauses or resumes." />;
+  }, [reveal]);
+  // The still-image fallback supports the same horizontal flick without
+  // playing a rotation or a camera animation.
+  useEffect(() => {
+    if (!staticView || winter) return;
+    const canvas = ref.current!;
+    const events = new AbortController();
+    const options = { signal: events.signal };
+    const spin = createSpinGesture();
+    let id = -1, lastX = 0;
+    canvas.addEventListener("pointerdown", e => {
+      if (!e.isPrimary || e.button !== 0) return;
+      id = e.pointerId;
+      lastX = e.clientX;
+      spin.begin(e.timeStamp, lastX, e.clientY, e.pointerType==="touch");
+    }, options);
+    canvas.addEventListener("pointermove", e => {
+      if (e.pointerId !== id) return;
+      const strength = spin.move(e.timeStamp, e.clientX, e.clientY, (e.clientX-lastX)*.012);
+      lastX = e.clientX;
+      if (Math.abs(strength) === 1) { id = -1; reveal(); }
+    }, options);
+    for (const type of ["pointercancel","pointerup","pointerleave"] as const)
+      canvas.addEventListener(type, () => { id = -1; }, options);
+    return () => events.abort();
+  }, [staticView, winter, reveal]);
+  useEffect(() => {
+    if (!scene) return;
+    let cancelled = false;
+    scene.setWinter(winter).catch(() => {
+      if (!cancelled) {
+        sound.current?.enable(false);
+        setFailed(true);
+        setWinter(false);
+      }
+    });
+    return () => { cancelled = true; };
+  }, [scene, winter]);
+
+  useEffect(() => {
+    if (scene || !winter) return;
+    const stage = ref.current!.parentElement!;
+    const still = stage.querySelector<HTMLImageElement>("img[data-valley-still]")!;
+    const hits = stage.querySelectorAll<HTMLButtonElement>("[data-house]");
+    function align() {
+      const {clientWidth:w,clientHeight:h} = still;
+      const [px,py]=getComputedStyle(still).objectPosition.split(" ").map(v=>parseFloat(v)/100);
+      const scale=Math.max(w/3024,h/2217);
+      hits.forEach((hit,i)=>{
+        const x=(w-3024*scale)*px+(i ? 1886 : 1299)*scale;
+        const y=(h-2217*scale)*py+(i ? 1231 : 1164)*scale;
+        const width=Math.max(44,132*scale), height=Math.max(44,74*scale);
+        hit.toggleAttribute("data-edge",x<0 || x>w);
+        hit.style.width=width+"px";
+        hit.style.height=height+"px";
+        hit.style.transform="translate("+(x-width/2)+"px,"+(y-height/2)+"px)";
+      });
+    }
+    const observer=new ResizeObserver(align);
+    observer.observe(still);
+    return () => observer.disconnect();
+  }, [scene,winter]);
+
+  useEffect(() => {
+    if (visit) control.current?.focus({preventScroll:true});
+  }, [visit]);
+
+  function travelTo(name: House) {
+    setTripError(false);
+    setVisit(name);
+    scene?.visit(name, (failed) => {
+      setTripError(failed);
+      setVisit(undefined);
+    });
+  }
+
+  return <>
+    {winter && !scene && (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img data-valley-still="" className={styles.winterStill} src="/axis/winter-still.webp" alt="Mizu sculpture in a snowy valley at sunset"
+          onError={() => { sound.current?.enable(false); setFailed(true); setWinter(false); }} />
+    )}
+    <canvas className={styles.winterFrame} data-winter-frame="" width="1" height="1" aria-hidden="true" />
+    <canvas ref={ref} data-axis-live="" data-winter={winter || undefined} width="1920" height="880" tabIndex={0}
+      aria-label={"MIZU sculpture. Tap the scenery or press Enter to enter fullscreen. Escape exits." +
+        (staticView ? "" : " Drag to spin or tap to reverse. Arrow keys set direction. Space pauses or resumes.") +
+        (winter ? "" : " Press W to reveal winter.")}
+      aria-keyshortcuts={winter ? undefined : "W"}
+      onKeyDown={e => {
+        if (!winter && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase()==="w") reveal();
+      }} />
+    <div className={styles.fixtures} data-fixtures="" role="group" aria-label="House lights and front door" />
+    {!scene && visit && (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img className={styles.arrival} src={`/axis/flight/${visit}.webp`} alt={visit === "cottage" ? "Red cottage" : "Timber lodge"}
+        style={{objectPosition:visit === "cottage" ? "42% center" : "54% center"}}
+        onError={()=>{setTripError(true);setVisit(undefined);}} />
+    )}
+    <span className={styles.spinHint} aria-hidden="true">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M20.8 10A9 9 0 0 0 5 6.4L3.5 8M3.5 4v4h4M3.2 14A9 9 0 0 0 19 17.6l1.5-1.6M20.5 20v-4h-4"/>
+        <path d="M12 7.8v8.4M8.36 9.9l7.28 4.2m0-4.2-7.28 4.2"/>
+      </svg>
+      <span>{staticView ? "Swipe" : "Spin"} to reveal winter</span>
+      <span>Press W for winter</span>
+    </span>
+    {failed && <span className={styles.tripError} role="status">Winter couldn't load. Try again.</span>}
+    {visit && (
+      <button ref={control} type="button" className={styles.returnButton} data-visit={visit} aria-label="Back to valley"
+        onClick={() => { if (scene) scene.back(); else setVisit(undefined); }}>
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="m15 5-7 7 7 7" />
+        </svg>
+        Back to valley
+      </button>
+    )}
+    {winter && (
+      <button type="button" className={styles.sound} data-sound=""
+        aria-label={muted ? "Unmute winter sounds" : "Mute winter sounds"}
+        onClick={() => { sound.current?.mute(!muted); setMuted(!muted); }}>
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+          strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M3 9h4l5-4v14l-5-4H3Z"/>
+          {muted ? <path d="m16 10 5 5m0-5-5 5"/> : <path d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>}
+        </svg>
+      </button>
+    )}
+    {(["cottage","lodge"] as const).map((name,index) => (
+      <button type="button" key={name} className={styles.house} data-house={name}
+        data-static={!scene || undefined} hidden={!winter || !!visit}
+        onClick={()=>travelTo(name)} aria-label={index ? "Visit timber lodge" : "Visit red cottage"} />
+    ))}
+    {tripError && <span className={styles.tripError} role="status">Couldn’t load that route. Tap the house to retry.</span>}
+  </>;
 }
 
 export default function Showcase() {
+  const stage = useSceneView();
   const projects = homeContent.projects.map((slug) => allWork.find((project) => project.slug === slug)).filter((project) => project !== undefined);
   const [selectedProject, setSelectedProject] = useState(0);
   const activeProject = projects[selectedProject];
@@ -48,9 +206,16 @@ export default function Showcase() {
     <section className={styles.introduction} aria-labelledby="home-intro-title">
       <h2 id="home-intro-title" className="sr-only">{homeContent.title}</h2>
       <div className={styles.introMedia}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/glasshouse-front.webp" alt="Translucent MIZU sculpture filled with dark beads in front of backlit foliage" width="1920" height="880" decoding="async" />
-        <AxisCanvas />
+        <div ref={stage} className={styles.stage} aria-label="MIZU interactive scene">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img data-garden-poster="" src="/glasshouse-front.webp" alt="Translucent MIZU sculpture filled with dark beads in front of backlit foliage" width="1920" height="880" decoding="async" />
+          <AxisCanvas />
+          <button type="button" className={styles.exit} aria-label="Exit fullscreen" data-exit="">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+              <path d="M5 5l14 14M19 5 5 19" />
+            </svg>
+          </button>
+        </div>
       </div>
       <div className={styles.introCopy} data-scroll-reveal="text">
         <p className={styles.introStatement}>{homeContent.statement.map((part, index) => part.emphasis ? <strong key={index}>{part.text}</strong> : <span key={index}>{part.text}</span>)}</p>

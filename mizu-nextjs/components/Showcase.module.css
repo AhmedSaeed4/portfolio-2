@@ -20,15 +20,62 @@
 }
 .introCopy { position: relative; z-index: 1; min-width: 0; }
 .introMedia { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; z-index: -1; }
-.introMedia::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg,rgb(16 19 22 / .04) 10%,rgb(16 19 22 / .24) 35%,rgb(16 19 22 / .87) clamp(320px,32vw,67%),rgb(16 19 22 / .98) 100%); }
+.stage::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg,rgb(16 19 22 / .04) 10%,rgb(16 19 22 / .24) 35%,rgb(16 19 22 / .87) clamp(320px,32vw,67%),rgb(16 19 22 / .98) 100%); }
 .introMedia img,.introMedia canvas { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 90% 8%; }
 @media (prefers-reduced-motion: no-preference) {
   .introMedia img { animation: axisPullback 1.8s cubic-bezier(.22,.61,.36,1) backwards; }
 }
 @keyframes axisPullback { from { transform: scale(1.05); } to { transform: scale(1); } }
-.introMedia::after { pointer-events: none; }
+.stage::after { pointer-events: none; transition: opacity 1.65s ease; }
+.stage:has([data-axis-live][data-winter])::after { opacity: .56; }
 .introMedia canvas { position: absolute; inset: 0; opacity: 0; transition: opacity .2s ease; pointer-events: none; }
 .introMedia canvas[tabindex="0"] { pointer-events: auto; touch-action: pan-y pinch-zoom; }
+.introMedia .winterFrame { visibility: hidden; opacity: 1; pointer-events: none; transition: none; }
+.stage[data-winter-painted] .winterFrame { visibility: visible; }
+.stage[data-winter-painted] [data-garden-poster] { visibility: hidden; }
+.introMedia .winterStill { position: absolute; inset: 0; animation: none; }
+.spinHint {
+  position: absolute; z-index: 1; pointer-events: none; user-select: none;
+  top: max(var(--intro-padding),env(safe-area-inset-top)); left: max(var(--intro-padding),env(safe-area-inset-left));
+  display: flex; align-items: center; gap: 9px; min-height: 36px;
+  color: #f2f7fb; font-size: 14px; font-weight: 500; letter-spacing: -.02em;
+  text-shadow: 0 1px 5px #000, 0 0 18px #081423;
+  transition: opacity .45s ease, transform .55s var(--ease);
+}
+.spinHint svg { filter: drop-shadow(0 1px 3px #081423); }
+.spinHint span:last-child, [data-axis-live]:focus-visible ~ .spinHint span:first-of-type { display: none; }
+[data-axis-live]:focus-visible ~ .spinHint span:last-child { display: inline; }
+[data-axis-live][data-winter] ~ .spinHint { opacity: 0; transform: translateY(-6px); visibility: hidden; transition: opacity .45s, transform .55s var(--ease), visibility 0s .55s; }
+@media (max-width:600px) {
+  .spinHint { font-size: 13px; gap: 6px; }
+  .spinHint svg { width: 20px; height: 20px; }
+}
+.returnButton, .exit, .sound {
+  position: absolute;
+  z-index: 1;
+  top: var(--intro-padding);
+  left: var(--intro-padding);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 110px;
+  padding: 0 16px;
+  border-radius: 24px;
+  border: 1px solid rgb(255 255 255 / .32);
+  background: rgb(8 16 26 / .7);
+  color: white;
+  font-size: 14px;
+  transition: background .25s ease;
+}
+@media (max-width:600px) { .returnButton { min-width: 92px; padding-inline: 10px; gap: 6px; font-size: 13px; } }
+.returnButton:focus-visible, .sound:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.sound { display: none; left: auto; right: calc(max(var(--intro-padding), env(safe-area-inset-right)) + 54px); min-width: 44px; padding: 0; cursor: pointer; }
+.stage[data-immersed] .sound { display: inline-flex; }
+.stage[data-loading] .returnButton svg { animation: route-loading 1s ease-in-out infinite alternate; }
+@keyframes route-loading { to { opacity: .28; } }
+@media (hover:hover) and (pointer:fine) { .returnButton:hover, .sound:hover { background: #081423; } }
 .introMedia canvas:focus-visible { outline: 2px solid white; outline-offset: -5px; }
 @media (max-width:860px) { .introMedia img,.introMedia canvas { object-position: 96% center; } }
 .introStatement { max-width: 46ch; font-size: clamp(24px,2.2vw,42px); line-height: 1.25; letter-spacing: -.025em; color: #c8cacc; }
@@ -92,7 +139,7 @@
 .serviceList li { border-top: 1px solid rgb(8 20 35 / .16); padding-top: 20px; min-width: 0; }
 .serviceList h3 { font-size: clamp(21px,1.7vw,27px); font-weight: 400; line-height: 1.25; letter-spacing: -.025em; color: var(--color-brand-ink); }
 .serviceList p { max-width: 42ch; margin-top: 12px; font-size: 15px; line-height: 1.65; color: #666; }
-@media (max-width:860px) { .introduction { min-height: 0; align-items: center; }.introMedia { position: relative; inset: auto; border-radius: var(--intro-radius) var(--intro-radius) 0 0; grid-column: 1 / -1; margin: -64px calc(-1 * var(--intro-padding)) 0; z-index: 0; }.introMedia::after { display: none; }.introMedia img { height: clamp(240px,45vw,360px); }.introStatement,.capabilities h3 { color: #a8a8a8; } }
+@media (max-width:860px) { .introduction { min-height: 0; align-items: center; }.introMedia { position: relative; inset: auto; border-radius: var(--intro-radius) var(--intro-radius) 0 0; grid-column: 1 / -1; margin: -64px calc(-1 * var(--intro-padding)) 0; z-index: 0; }.stage::after { display: none; }.introMedia { height: clamp(240px,45vw,360px); }.introStatement,.capabilities h3 { color: #a8a8a8; } }
 @media (max-width:600px) {
   .introMedia {
     margin-bottom: -60px;
@@ -101,3 +148,89 @@
 }
 @media (max-width:1024px) { .services { grid-template-columns: 1fr; gap: 36px; } }
 @media (max-width:600px) { .serviceList { grid-template-columns: 1fr; gap: 28px; } }
+
+.stage { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
+
+/* Invisible hit regions stay on the projected houses. Only keyboard focus
+   needs an outline. Mouse feedback is the existing window light shader. */
+.house {
+  position: absolute; top: 0; left: 0; z-index: 1; background: transparent;
+  border: 0; padding: 0; visibility: hidden; touch-action: pan-y pinch-zoom;
+}
+.stage[data-valley] .house:not([data-edge]), .house[data-static]:not([data-edge]) { visibility: visible; }
+.house:focus-visible { outline: 2px solid white; border-radius: 4px; }
+.fixtures {
+  position: absolute; inset: 0; visibility: hidden; pointer-events: none;
+  /* Focusing a projected control must never scroll the scene. */
+  overflow: clip;
+}
+.fixtures button {
+  position: absolute; inset: 0 auto auto 0; pointer-events: auto;
+  border: 0; padding: 0; border-radius: 4px; background: transparent;
+  cursor: pointer; touch-action: manipulation;
+}
+.stage[data-active] .fixtures button { touch-action: none; }
+.fixtures button:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+.fixtures button[data-lantern] { z-index: 1; }
+@media (hover:hover) and (pointer:fine) {
+  :global(body):has(.fixtures button:hover) :global(.mix-blend-difference) { visibility: hidden; }
+  .stage .house { cursor: pointer; }
+  :global(body):has(.stage .house:hover) :global(.mix-blend-difference) { visibility: hidden; }
+}
+@media (min-width:861px) {
+  .introduction:has([data-axis-live][data-winter]) :is(.introCopy,.capabilities) { pointer-events: none; }
+  .introduction:has([data-axis-live][data-winter]) .introCopy > a { pointer-events: auto; }
+}
+.tripError { position: absolute; top: calc(var(--intro-padding) + 50px); left: var(--intro-padding); background: #081423; padding: 8px; color: white; font-size: 13px; z-index: 1; }
+.introMedia img.arrival { position: absolute; inset: 0; animation: none; }
+.introduction:has([data-visit]) :is(.introCopy,.capabilities) { opacity: 0; visibility: hidden; pointer-events: none; }
+.stage:has(.returnButton[data-visit])::after { opacity: 0; transition-duration: .45s; }
+.introMedia:has([data-visit]) { mask-image: none; }
+
+.exit { display: none; left: auto; right: max(var(--intro-padding), env(safe-area-inset-right)); min-width: 44px; padding: 0; }
+.exit:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+:global(html):has(.stage[data-active]) { overflow: hidden; overscroll-behavior: none; }
+.introduction:has(.stage[data-active]) { z-index: 2000; overflow: visible; }
+.introMedia:has(.stage[data-active]) { z-index: 2; overflow: visible; mask-image: none; }
+.stage[data-active] {
+  position: fixed; width: 100%; height: 100%; border-radius: 0;
+  background: #101316; touch-action: none; overscroll-behavior: contain;
+}
+.stage[data-active]::after { transition: opacity .72s ease; }
+.stage[data-active][data-immersed]::after { opacity: 0; }
+.stage[data-active] .exit { display: inline-flex; }
+.stage[data-active] canvas:focus-visible { outline: none; }
+.stage[data-immersed] img.winterStill { object-position: 50% center; }
+@media (max-aspect-ratio: 1/1) {
+  .stage[data-immersed] img.winterStill { object-position: 62% center; }
+}
+.introduction:has(.stage[data-active]) :is(.introCopy,.capabilities) {
+  z-index: 3; pointer-events: none; transition: opacity .26s ease .44s;
+}
+.introduction:has(.stage[data-immersed]) :is(.introCopy,.capabilities) {
+  opacity: 0; transition-delay: 0s;
+}
+@media (pointer:coarse) {
+  .stage canvas:focus-visible { outline: none; }
+}
+@media (min-aspect-ratio: 24/11) {
+  .stage[data-active][data-immersed] :is(canvas,img) { object-position: 86% 8%; }
+}
+.stage[data-active] :is(.returnButton,.exit,.sound) { top: max(var(--intro-padding), env(safe-area-inset-top)); cursor: pointer; }
+.stage[data-active] .returnButton { left: max(var(--intro-padding), env(safe-area-inset-left)); }
+.stage[data-active] :is(canvas,img) { transition: object-position .73s var(--ease); touch-action: none; }
+.stage[data-immersed] :is(canvas,img) { object-position: 86% center; }
+@media (hover:hover) and (pointer:fine) {
+  .stage canvas { cursor: zoom-in; }
+  .stage[data-active] canvas { cursor: default; }
+  .stage canvas[data-glass] { cursor: grab; }
+  .stage canvas[data-glass]:active { cursor: grabbing; }
+  :global(body):has(.stage canvas:hover) :global(.mix-blend-difference),
+  :global(body):has(.stage[data-active]) :global(.mix-blend-difference) { visibility: hidden; }
+  .exit:hover { background: #081423; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .introduction:has(.stage[data-immersed]) :is(.introCopy,.capabilities) { visibility: hidden; }
+  .introduction:has(.stage[data-active]) :is(.introCopy,.capabilities),
+  .stage[data-active] :is(canvas,img), .stage::after, .stage[data-active]::after { transition: none; }
+}
