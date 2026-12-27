@@ -1,9 +1,13 @@
 import * as T from "three"
 
+const fieldCount=28500
+const fineCount=18000
+const farLimit=54
+
 // World-space snow recycles outside the frustum. The camera overtakes the
 // flakes during a flight, with the far limit tracking the approaching facade.
 export function createSnow(time:T.IUniform<number>, winter:T.IUniform<number>) {
-  const count=28500 + 18000
+  const count=fieldCount + fineCount
   const positions=new Float32Array(count*3)
   for(let i=0;i<positions.length;i++) positions[i]=Math.random()
   const geometry=new T.BufferGeometry()
@@ -20,8 +24,8 @@ export function createSnow(time:T.IUniform<number>, winter:T.IUniform<number>) {
         float wave=seed.y*6.283+time*(.75+seed.x);
         // Use a second, finer field near the cabins. Both fields stay in
         // world space as the camera advances, so the flakes don't stretch.
-        float approach=1.-smoothstep(10.,54.,range);
-        bool fine=gl_VertexID>=28500;
+        float approach=1.-smoothstep(10.,${farLimit}.,range);
+        bool fine=gl_VertexID>=${fieldCount};
         vec3 span=vec3(58.,66.,38.)*(fine ? .36 : 1.);
         vec3 drift=vec3(.14*time,.22*time+.28*sin(wave),-time*(.28+.53*seed.x)+.08*cos(wave));
         vec3 origin=cameraPosition-span*vec3(.966,.591,.5);
@@ -29,6 +33,13 @@ export function createSnow(time:T.IUniform<number>, winter:T.IUniform<number>) {
         vec4 mv=viewMatrix*vec4(p,1.);
         gl_Position=projectionMatrix*mv;
         float d=max(1.,-mv.z);
+        float limit=min(fine ? 18. : ${farLimit}.,range);
+        if(d<=1. || d>=limit){
+          // Both depth fades are exactly transparent beyond these bounds.
+          gl_Position=vec4(2.,2.,2.,1.);
+          gl_PointSize=1.;
+          return;
+        }
         float density=.5*pixels*projectionMatrix[0][0]/d;
         float nearLens=1.-smoothstep(2.,10.,d);
         vec2 motion=vec2(.2+.22*cos(wave),.3+.52*seed.x)*.012*density;
@@ -42,7 +53,6 @@ export function createSnow(time:T.IUniform<number>, winter:T.IUniform<number>) {
         softness=nearLens+.25*smoothstep(20.,50.,d);
         opacity=(.37+.46*seed.x)*(1.-.81*nearLens)*clamp(diameter,.24,1.);
         opacity*=fine ? approach : 1.-.65*approach;
-        float limit=min(fine ? 18. : 54.,range);
         opacity*=smoothstep(1.,3.,d)*(1.-smoothstep(.8*limit,limit,d));
       }`,
     fragmentShader: `
@@ -63,5 +73,9 @@ export function createSnow(time:T.IUniform<number>, winter:T.IUniform<number>) {
   })
   const snow = new T.Points(geometry, material)
   snow.frustumCulled = false
+  // Fine flakes have zero opacity until the camera reaches the houses.
+  snow.onBeforeRender=()=>{
+    geometry.setDrawRange(0,material.uniforms.range.value>=farLimit?fieldCount:count)
+  }
   return snow
 }

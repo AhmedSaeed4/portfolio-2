@@ -79,6 +79,60 @@ test("the light positions stay in the correct sensor coordinates through both ca
   controls.dispose()
 })
 
+test("fixture culling retains every window and its full light spill on both routes",async()=>{
+  const {controls,visit}=await setup()
+  const {frames,fixtureRegions}=controls.uniforms
+  for(const name of Object.keys(paths)){
+    await visit(name)
+    for(let i=1;i<paths[name].length;i++){
+      controls.update(i,false,1/60,1,0)
+      for(let id=0;id<9;id++){
+        const a=frames.value[id*2],b=frames.value[id*2+1]
+        const radius=Math.max(Math.hypot(a.z,a.w),Math.hypot(b.x,b.y))
+        if(radius<.01)continue
+        const lamp=id===4 || id===8
+        const r=radius*(lamp?34:1.85)+9
+        const first=id<5?0:2
+        for(let k=first+Number(lamp);k<=first+1;k++){
+          const box=fixtureRegions.value[k]
+          assert.ok(box.x<=a.x-r && box.y<=a.y-r && box.z>=a.x+r && box.w>=a.y+r)
+        }
+      }
+    }
+    controls.reset()
+  }
+  controls.dispose()
+})
+
+test("atlas uploads preserve every byte and bound each draw, including the last partial strip",async()=>{
+  const three=await import("three")
+  const stageMap=new Function("exports","require",js+";return stageMap")({},()=>three)
+  const width=2560,height=653
+  const data=new Uint8Array(width*height*4)
+  for(let y=0;y<height;y++)data.fill(y%251,4*y*width,4*(y+1)*width)
+  const map=new three.DataTexture(data,width,height)
+  let row=0,allocations=0
+  const step=stageMap({
+    initTexture(tex){
+      assert.equal(tex,map)
+      assert.equal(tex.source.dataReady,false)
+      allocations++
+    },
+    copyTextureToTexture({image},dest,src,offset){
+      assert.equal(dest,map)
+      assert.equal(dest.source.dataReady,true)
+      assert.deepEqual(offset.toArray(),[0,row])
+      assert.equal(image.width,width)
+      assert.ok(image.data.length<=2*1024*1024)
+      assert.deepEqual(image.data,data.subarray(row*width*4,(row+image.height)*width*4))
+      row+=image.height
+    }
+  },map,map.image)
+  for(let n=0;n<4;n++)assert.equal(step(),n===3)
+  assert.equal(row,height)
+  assert.equal(allocations,1)
+})
+
 test("a quick departure uses the saved lantern state from the first frame in both directions",async()=>{
   const {controls,visit,button}=await setup()
   for(const [name,id] of [["cottage",4],["lodge",8]]){

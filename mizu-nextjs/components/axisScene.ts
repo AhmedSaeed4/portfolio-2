@@ -179,7 +179,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
   const lights = new T.Vector2()
   const snow = createSnow(time,winter)
   const smoke = createWoodsmoke(time)
-  const flight=createFlight(stage,lights,audio)
+  const flight=createFlight(stage,lights,audio,renderer)
   flight.scene.add(smoke,snow)
   let progress=0, winterRequested=false
   let loading: Promise<void> | undefined
@@ -328,7 +328,6 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
     flight.visit(name,finish)
   }
   renderer.setClearColor(0,0)
-  const matrix=new T.Matrix4()
   const mouse=new T.Vector2()
   const screenPoint=new T.Vector2()
   const pivotPoint=new T.Vector2()
@@ -540,12 +539,25 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
     const valleyReady=winterRequested && progress===1 && !flight.active && !stage.hasAttribute("data-moving")
     stage.toggleAttribute("data-valley",valleyReady)
     const inSnow=travel.value===1
+    let cropFlight=false
     if(travel.value>0){
       const [px,py]=getComputedStyle(canvas).objectPosition.split(" ").map(v=>parseFloat(v)/100)
       if(valleyReady) positionStops(px,py)
       snow.material.uniforms.range.value=flight.update(valley.value,width*winterZoom/(gateWidth*camera.zoom),
         (cx+camera.position.x-background.position.x)*winterZoom/gateWidth,
         (cy+camera.position.y-background.position.y)*winterZoom/gateWidth,aspect,px,py,dt)
+      // The 1920:880 canvas is wider than a laptop screen. Keep the full
+      // projection and resolution, but skip fragments clipped by CSS cover.
+      // During resizes and captures the entire backing canvas must be valid.
+      if(inSnow && flight.active && immersed && !freeze && !refreshStill && capturedView &&
+         !stage.hasAttribute("data-moving") && !stage.hasAttribute("data-inside")){
+        const hidden=canvas.width-canvas.height*aspect
+        if(hidden>16){
+          const left=Math.floor(hidden*px)-8
+          renderer.setScissor(left,0,Math.ceil(canvas.width-hidden)+16,canvas.height)
+          cropFlight=true
+        }
+      }
       if(inSnow && sculpture.parent!==flight.scene){
         sculpture.rotation.set(Math.PI/2,0,Math.PI/2,"ZXY")
         sculpture.scale.setScalar(winterScale)
@@ -607,7 +619,14 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
       if(running || active!==-1) accumulator+=dt
       while(accumulator>=1/60){step(angle,1/60);accumulator-=1/60}
       spheres.material.uniforms.up.value.set(Math.sin(angle),Math.cos(angle))
-      for(let i=0;i<count;i++) spheres.setMatrixAt(i,matrix.makeTranslation(positions[3*i],positions[3*i+1],positions[3*i+2]))
+      // InstancedMesh initializes each matrix to identity. Only the last
+      // column changes as the beads move inside the glass.
+      const matrices=spheres.instanceMatrix.array
+      for(let i=0;i<count;i++){
+        matrices[16*i+12]=positions[3*i]
+        matrices[16*i+13]=positions[3*i+1]
+        matrices[16*i+14]=positions[3*i+2]
+      }
       spheres.instanceMatrix.needsUpdate=true
       renderer.setRenderTarget(target)
       renderer.render(inner,innerCamera)
@@ -615,7 +634,9 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
     }
     if(travel.value>0) {
       background.visible=travel.value<.78
+      if(cropFlight)renderer.setScissorTest(true)
       renderer.render(flight.scene,flight.camera)
+      if(cropFlight)renderer.setScissorTest(false)
       if(!inSnow){
         renderer.autoClear=false
         renderer.clearDepth()

@@ -14,8 +14,12 @@ const returnSpeed = arrival / (fps * 4.6)
 // A browser can report "seeked" at zero on a server without byte ranges.
 class JourneyTexture extends T.VideoTexture {
   held = false
+  useCounter = false
   override set needsUpdate(value: boolean) {
-    if (!this.held) super.needsUpdate = value
+    if (!this.held && !this.useCounter) super.needsUpdate = value
+  }
+  present() {
+    super.needsUpdate = true
   }
 }
 
@@ -32,6 +36,7 @@ export function createJourney(name: House, complete: (error: boolean) => void) {
   let film: JourneyTexture | undefined
   let phase: "loading" | "in" | "arrived" | "seeking" | "out" = "loading"
   let frame = 0
+  let presented = -1
   let parked = false
   let callback: number | undefined
   let visible = true
@@ -86,9 +91,28 @@ export function createJourney(name: House, complete: (error: boolean) => void) {
   function watch() {
     if (!video.requestVideoFrameCallback) return
     callback = video.requestVideoFrameCallback((_, metadata) => {
-      display(metadata.mediaTime)
+      if (!film?.useCounter) display(metadata.mediaTime)
       if (!signal.aborted) watch()
     })
+  }
+
+  // In Firefox, a video callback can precede the new image or skip it
+  // altogether. For our uninterrupted 24 fps file, its playback counter
+  // tracks the source frame. Update the texture and pose together.
+  function sampleFrame() {
+    if (!film?.useCounter || !visible || video.paused || video.seeking) return
+    const count = video.getVideoPlaybackQuality().totalVideoFrames
+    // Some privacy settings mask the counter. A seek also breaks the
+    // correspondence. Fall back to the normal media callbacks in either case.
+    if (count < presented || Math.abs(count - video.currentTime * fps) > 2) {
+      film.useCounter = false
+      film.needsUpdate = true
+      return
+    }
+    if (count === presented) return
+    presented = count
+    film.present()
+    display(count / fps)
   }
 
   function ready() {
@@ -96,6 +120,8 @@ export function createJourney(name: House, complete: (error: boolean) => void) {
     clearTimeout(bufferTimer)
     clearTimeout(timeout)
     film = new JourneyTexture(video)
+    film.useCounter = "mozPresentedFrames" in video && !!video.requestVideoFrameCallback &&
+      typeof video.getVideoPlaybackQuality === "function"
     phase = "in"
     watch()
     play()
@@ -187,6 +213,7 @@ export function createJourney(name: House, complete: (error: boolean) => void) {
     if (!frame) return complete(false)
     if (phase === "arrived") return returnTrip()
     phase = "seeking"
+    film!.useCounter = false
     film!.held = true
     video.pause()
     clearTimeout(timeout)
@@ -214,6 +241,7 @@ export function createJourney(name: House, complete: (error: boolean) => void) {
     get arrived() { return phase === "arrived" },
     get clock() {
       if (!video.requestVideoFrameCallback) display(video.currentTime)
+      else sampleFrame()
       return frame / arrival
     },
     get texture() { return frame ? film : undefined }
