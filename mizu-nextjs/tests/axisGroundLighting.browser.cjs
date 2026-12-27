@@ -91,7 +91,7 @@ async function check(page){
   const canvas=page.locator("canvas[aria-label^=MIZU]")
   await canvas.scrollIntoViewIfNeeded()
   await page.waitForSelector('canvas[style*="opacity: 1"]')
-  await page.getByLabel("Switch to winter").click()
+  await canvas.press("w")
   await page.waitForSelector("[data-valley]")
   await canvas.press("Enter")
   await page.waitForTimeout(1900)

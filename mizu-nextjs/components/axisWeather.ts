@@ -2,8 +2,7 @@ import * as T from "three"
 
 // The texture is evaluated on the moving glass. Only the amount of frost
 // changes with exposure, so the crystal pattern never swims as the arms turn.
-export const frostShader = `
-  uniform float chill;
+export const iceNoise = `
   float hashIce(vec2 p) {
     vec3 h = fract(p.xyx * vec3(.1031,.1030,.0973));
     h += dot(h, h.yzx + 33.33);
@@ -16,6 +15,10 @@ export const frostShader = `
     return mix(mix(hashIce(cell), hashIce(cell+vec2(1,0)), f.x),
                mix(hashIce(cell+vec2(0,1)), hashIce(cell+vec2(1)), f.x), f.y);
   }
+`
+export const frostShader = `
+  uniform float chill;
+  ${iceNoise}
   float rime(vec3 p, float rim) {
     vec2 pos = abs(p.xy);
     float edge = min(3.1-max(pos.x,pos.y),1.1-min(pos.x,pos.y));

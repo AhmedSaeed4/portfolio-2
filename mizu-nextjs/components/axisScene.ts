@@ -1,4 +1,6 @@
 import { createPowder } from "./axisPowder"
+import { createSpinGesture } from "./axisSpin"
+import { createIceSpray, freezeGarden } from "./axisReveal"
 import { createFrost, createSpindrift, createWoodsmoke, frostShader } from "./axisWeather"
 import { createSnow } from "./axisSnow"
 import { createFlight, type House } from "./axisFlight"
@@ -30,10 +32,10 @@ const houses = [
 
 const gardenShader = `
   uniform sampler2D garden, breeze, wide;
-  uniform float travel, overscan;
+  uniform float travel, overscan, charge;
+  ${freezeGarden}
   varying vec2 gardenUV;
   uniform float time;
-  varying vec2 tex;
   void main() {
     float phase = time*.72 + gardenUV.x*15.;
     float wind = smoothstep(0.,1.8,time);
@@ -43,22 +45,13 @@ const gardenShader = `
     float mask = smoothstep(.09,.42,abs(mod(x,6.46556)-3.23278));
     vec2 uv = gardenUV + vec2(.0026*sin(phase)*mask*sway, .0015*cos(phase*.75)*sway);
     vec4 leaves = mix(texture2D(garden,uv),texture2D(breeze,uv),sway);
-    if(travel<=0. && overscan<=0.){ gl_FragColor=leaves; return; }
+    if(travel<=0. && overscan<=0. && charge<=0.){ gl_FragColor=leaves; return; }
     // Use the overscan only outside the original close-up.
     vec2 edge = abs(gardenUV-.5);
     float border = smoothstep(.445,.499,max(edge.x,edge.y)) * max(overscan,smoothstep(0.,.035,travel));
     vec2 anchor = vec2(.776087,.5);
     leaves = mix(leaves,texture2D(wide,anchor+(uv-anchor)/1.76),border);
-    // The two supports have different cable paths. Pass the mist over
-    // them from the ground up so neither cable hangs over the other.
-    vec2 original = (tex-.5)*vec2(1.125,1.8)+.5;
-    float phaseIn = travel - .09*original.x - .18*original.y;
-    float mount = (1. - smoothstep(.085,.18,abs(gardenUV.x-.776087)))
-                * (1. - smoothstep(.38,.53,gardenUV.y));
-    float reveal = smoothstep(-1.,1.,(phaseIn-.185)/mix(.155,.043,mount));
-    leaves.a=1.-reveal;
-    float haze = 1. - smoothstep(0.,.205,abs(phaseIn-.185));
-    gl_FragColor = mix(leaves,vec4(.50,.57,.65,leaves.a),haze*(.25+.31*mount));
+    gl_FragColor = freeze(leaves, (gardenUV-vec2(.776087,.640395))*vec2(23.,10.541667), travel, charge);
   }
 `
 
@@ -68,7 +61,7 @@ const glassShader = `
   uniform sampler2D shell, beads, valley;
   ${frostShader}
   uniform vec2 pointer;
-  uniform float hover, winter;
+  uniform float hover, winter, bloom;
   varying vec3 local, world, surface;
   vec3 daylight(float y) {
     return vec3(.85,.88,.88) - vec3(.51,.45,.54)*smoothstep(-1.35,3.25,y);
@@ -77,14 +70,22 @@ const glassShader = `
     vec2 uv = .5 + local.xy * (1920./(23.*600.));
     vec3 color = texture2D(shell,uv).rgb;
     vec2 q = local.xy/6.4+.5;
-    float frost = winter>0. ? winter*rime(local,1.-abs(normalize(surface).z)) : 0.;
+    float rim = 1.-abs(normalize(surface).z);
+    float frost = winter>0. ? winter*rime(local,rim) : 0.;
+    if(bloom>0.) {
+      vec2 arms=abs(local.xy);
+      float inset=min(3.1-max(arms.x,arms.y),1.1-min(arms.x,arms.y));
+      float clumps=grain(local.xy*3.2)+.34*grain(local.xy*17.);
+      float crystals=grain(local.xy*42.);
+      float iceEdge=1.-smoothstep(-.05,.5,inset+.38-.56*clumps-.63*bloom);
+      frost+=bloom*iceEdge*(.32+.34*crystals+.2*rim);
+    }
     vec4 balls = texture2D(beads,q)*.2;
     for(int i=0; i<12; i++) {
       float a = float(i)*2.4;
       balls += texture2D(beads,q+vec2(cos(a),sin(a))*sqrt(float(i)+1.)*(.0027+.006*frost))*(.8/12.);
     }
     float radius = length(local.xy);
-    float rim = 1.-abs(normalize(surface).z);
     color *= mix(vec3(1.),daylight(world.y)/daylight(local.y),smoothstep(.75,1.,radius)*.86);
     // Blue skylight and the low sun on the left-facing bevel.
     vec3 ice = vec3(dot(color,vec3(.24,.66,.10))) * vec3(.54,.66,.83);
@@ -115,7 +116,7 @@ const glassShader = `
   }
 `
 
-export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, audio:WinterAudio) {
+export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, audio:WinterAudio, reveal:()=>void) {
   const loader = new T.TextureLoader()
   const [data, garden, breeze, shell] = await Promise.all([
     fetch('/axis/axis.bin',{signal}).then(r=>{if(!r.ok) throw Error("AXIS geometry unavailable"); return r.arrayBuffer()}),
@@ -170,10 +171,11 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
   }
   const time = {value:0}
   const winter = {value:0}
+  const charge={value:0}, bloom={value:0}
   const frost = createFrost()
   const travel = {value:0}
   const wide = {value:garden}
-  const valley = {value:garden}
+  const valley:{value:T.Texture} = {value:garden}
   const lights = new T.Vector2()
   const snow = createSnow(time,winter)
   const smoke = createWoodsmoke(time)
@@ -182,28 +184,56 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
   let progress=0, winterRequested=false
   let loading: Promise<void> | undefined
   let loadingWide: Promise<void> | undefined
+  let programs: Promise<unknown> | undefined
+  function prepareShaders(){
+    // Compile the house lighting and weather programs in parallel once
+    // the garden has drawn. A fast first spin can still beat compilation.
+    return programs ??= Promise.all([
+      renderer.compileAsync(flight.scene,flight.camera),
+      renderer.compileAsync(scene,camera)
+    ])
+  }
+  async function loadValleyTexture(name:string){
+    const url='/axis/'+name+'.webp'
+    if(!window.createImageBitmap)return loader.loadAsync(url)
+    // Decode and flip the large WebPs off the draw path. The bitmap
+    // remains available for WebGL context restoration until disposal.
+    const response=await fetch(url,{signal})
+    if(!response.ok)throw Error('Missing '+name)
+    const bitmap=await createImageBitmap(await response.blob(),{
+      imageOrientation:"flipY",premultiplyAlpha:"none",colorSpaceConversion:"none"
+    }).catch(()=>null)
+    if(!bitmap)return loader.loadAsync(url)
+    const texture=new T.Texture(bitmap)
+    texture.needsUpdate=true
+    texture.addEventListener("dispose",()=>bitmap.close())
+    return texture
+  }
   function loadWide() {
     return loadingWide ??= loader.loadAsync('/axis/garden-wide.webp').then(texture=>{
       if (signal.aborted) texture.dispose()
       else wide.value=texture
     }).catch(error=>{loadingWide=undefined;throw error})
   }
-  // Keep the first load unchanged. Reversing mid-transition never reloads
-  // the scene, resets the camera, or interrupts a gesture.
+  // Keep the garden while the winter assets decode together. A gentle
+  // drag never has to upload the valley texture in the middle of a turn.
   async function setWinter(enabled:boolean) {
     winterRequested=enabled
-    if (!enabled) highlighted=-1
-    if (!enabled || valley.value!==garden) return
+    if(!enabled){
+      highlighted=-1
+      return
+    }
+    if(valley.value!==garden)return
     loading ??= Promise.allSettled([
-      loader.loadAsync('/axis/winter.webp'),loadWide(),loader.loadAsync('/axis/valley-lights.webp'),
+      loadValleyTexture('winter'),loadWide(),loadValleyTexture('valley-lights'),
       fetch('/axis/drift.bin',{signal}).then(async response=>{
         if (!response.ok) throw Error('Missing snow surface')
         const heights=new Int16Array(await response.arrayBuffer())
         if (heights.length!==129*129) throw Error('Invalid snow surface')
         return heights
-      })
-    ]).then(([color,extra,lighting,ground])=>{
-      if(signal.aborted || color.status==='rejected' || extra.status==='rejected' ||
+      }), prepareShaders()
+    ]).then(([color,extra,lighting,ground,shaders])=>{
+      if(signal.aborted || shaders.status==='rejected' || color.status==='rejected' || extra.status==='rejected' ||
           lighting.status==='rejected' || ground.status==='rejected'){
         if(color.status==='fulfilled') color.value.dispose()
         if(lighting.status==='fulfilled') lighting.value.dispose()
@@ -220,11 +250,10 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
   // during the season switch, then retire this pass completely in winter.
   const background = new T.Mesh(new T.PlaneGeometry(gateWidth,gateHeight),new T.ShaderMaterial({
     transparent:true, depthWrite:false,
-    uniforms:{garden:{value:garden},breeze:{value:breeze},time,wide,travel,overscan},
+    uniforms:{garden:{value:garden},breeze:{value:breeze},time,wide,travel,overscan,charge},
     vertexShader:`
-      varying vec2 tex, gardenUV;
+      varying vec2 gardenUV;
       void main(){
-        tex=uv;
         gardenUV=((modelMatrix*vec4(position,1.)).xy-vec2(-6.35,-1.48))/vec2(23.,10.541667)+.5;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
@@ -265,7 +294,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
   const aim=new T.Vector2()
   const bodyMatrix=new T.Matrix4()
   const body = new T.Mesh(geo,new T.ShaderMaterial({
-    uniforms:{bodyMatrix:{value:bodyMatrix},shell:{value:shell},beads:{value:target.texture},valley,winter,chill:frost.chill,hover,pointer:{value:pointer}},
+    uniforms:{bodyMatrix:{value:bodyMatrix},shell:{value:shell},beads:{value:target.texture},valley,winter,bloom,chill:frost.chill,hover,pointer:{value:pointer}},
     vertexShader:`uniform mat4 bodyMatrix; varying vec3 local, world, surface;
       void main(){
         local=position; world=(bodyMatrix*vec4(position,1.)).xyz;
@@ -282,6 +311,8 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
     vertex.setXYZ(i,vertex.getX(i)+.1*normal.getX(i),vertex.getY(i)+.1*normal.getY(i),vertex.getZ(i)+.1*normal.getZ(i))
   }
   const mobile = matchMedia("(pointer: coarse)").matches
+  const {spray,emit}=createIceSpray(mobile)
+  scene.add(spray)
   const powder = createPowder(geo, Math.random, mobile)
   const {wind,update:updateWind} = createSpindrift(time,winter,mobile)
   const sculpture=new T.Group()
@@ -307,6 +338,8 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
   let lastAngle=0, downX=0, downY=0, lastX=0, central=false
   let paused=false, visible=false, frame=0, last=0, accumulator=0
   let tracking=false
+  const spin=createSpinGesture()
+  let effort=0, momentum=0
 
   // Match the fallback image's object-fit:cover crop, including phone framing.
   let clientX=0, clientY=0
@@ -388,14 +421,18 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
   canvas.addEventListener('pointerdown',e=>{
     if(flight.active) return
     if(active!==-1 || !e.isPrimary || e.button!==0 || !point(e)) return
-    e.preventDefault()
-    if (e.pointerType==='mouse') canvas.focus({preventScroll:true})
+    // Let mouse grabs focus the canvas natively without the keyboard ring.
+    // Keep the grab out of the stage's tap-to-enter handler.
+    if(e.pointerType==='mouse') e.stopPropagation()
+    else e.preventDefault()
     active=e.pointerId
     canvas.setPointerCapture(active)
     downX=lastX=e.clientX
     downY=e.clientY
     lastAngle=pivotPoint.angle()
     central=pivotPoint.length()<.68 || e.pointerType==='touch'
+    if(!winterRequested)spin.begin(e.timeStamp,e.clientX,e.clientY,e.pointerType==='touch')
+    momentum=0
     hoverTarget=1
     moved=false
   },options)
@@ -415,6 +452,15 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
     if(Math.abs(change)>.0005 && (central || pivotPoint.length()>.3)){
       direction=Math.sign(change)
       angle+=change
+      if(!winterRequested){
+        const strength=spin.move(e.timeStamp,e.clientX,e.clientY,change)
+        effort=Math.abs(strength)
+        if(effort===1){
+          momentum=strength*5.6
+          winterRequested=true
+          reveal()
+        }
+      }
     }
     lastAngle=pivotPoint.angle()
     lastX=e.clientX
@@ -448,9 +494,15 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
     if(running) time.value+=elapsed
     const toWinter=winterRequested && valley.value!==garden
     const prior = travel.value
-    progress=T.MathUtils.clamp(progress+(toWinter?elapsed:-elapsed)/2.7,0,1)
+    progress=T.MathUtils.clamp(progress+(toWinter?elapsed:-elapsed)/3.25,0,1)
     travel.value=T.MathUtils.smootherstep(progress,0,1)
     winter.value=T.MathUtils.smoothstep(travel.value,.19,.59)
+    effort*=Math.exp(-elapsed*5)
+    const buildup=winterRequested ? 1-T.MathUtils.smoothstep(progress,.31,.68) : effort*.74
+    charge.value+=(buildup-charge.value)*(1-Math.exp(-elapsed*9))
+    if(charge.value<.001 && !buildup)charge.value=0
+    const glimmer=(!winterRequested && running) ? Math.pow(Math.max(0,Math.sin(time.value*.77)),10) : 0
+    bloom.value=Math.min(1,charge.value+.32*glimmer)
     // Pull back about the post, with a small downward reframe. Keep the
     // original orthographic entrance independent of the season switch.
     const immersed=stage.hasAttribute('data-immersed')
@@ -524,7 +576,17 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
       else updateAim()
       if(active!==-1 && (prior!==travel.value || immersion>0)) lastAngle=pivotPoint.angle()
     }
-    if(sculpture.visible && active===-1 && running) angle+=direction*speed*(1-.82*winter.value)*elapsed*T.MathUtils.smoothstep(time.value,0,1.4)
+    if(inSnow)momentum=0
+    if(sculpture.visible && active===-1 && running){
+      angle+=direction*speed*(1-.82*winter.value)*elapsed*T.MathUtils.smoothstep(time.value,0,1.4)
+      if(momentum){
+        const decay=Math.exp(-elapsed*2.6)
+        angle+=momentum*(1-decay)/2.6
+        momentum=Math.abs(momentum)<.01 ? 0 : momentum*decay
+      }
+    }
+    spray.visible=progress>0 && progress<.86
+    if(spray.visible)emit(progress*3.25,angle,direction,canvas.width*camera.zoom/width)
     hoverTarget=active!==-1 || (tracking && onGlass()) ? 1 : 0
     updateLights(dt)
     if (canvas.hasAttribute("data-glass")!==!!hoverTarget) canvas.toggleAttribute("data-glass",!!hoverTarget)
@@ -552,7 +614,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
       renderer.setRenderTarget(null)
     }
     if(travel.value>0) {
-      background.visible=travel.value<.61
+      background.visible=travel.value<.78
       renderer.render(flight.scene,flight.camera)
       if(!inSnow){
         renderer.autoClear=false
@@ -573,6 +635,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
       }
     }else if(!progress && capturedView)releaseStill()
     if(canvas.style.opacity!=='1') canvas.style.opacity='1'
+    if(!programs && !freeze) void prepareShaders().catch(()=>{programs=undefined})
     if(!freeze)frame=requestAnimationFrame(draw)
   }
   function playback(){
@@ -621,7 +684,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
     cancelAnimationFrame(frame)
     observer.disconnect()
     resize.disconnect()
-    for(const mesh of [background,body,spheres]){mesh.geometry.dispose();mesh.material.dispose()}
+    for(const mesh of [background,body,spheres,spray]){mesh.geometry.dispose();mesh.material.dispose()}
     wind.geometry.dispose()
     wind.material.dispose()
     snow.geometry.dispose()

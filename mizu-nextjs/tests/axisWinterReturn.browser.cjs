@@ -78,7 +78,7 @@ test("winter return preserves the view and unlit rooms stay dark through both do
     const canvas=page.locator("[data-axis-live]")
     await canvas.scrollIntoViewIfNeeded()
     await page.waitForSelector('[data-axis-live][style*="opacity: 1"]')
-    await page.getByLabel("Switch to winter").click()
+    await canvas.press("w")
     await page.waitForSelector("[data-valley]")
     await canvas.press("Enter")
     await page.waitForSelector("[data-immersed][data-valley]")
@@ -115,10 +115,10 @@ test("winter return preserves the view and unlit rooms stay dark through both do
       await page.getByLabel("Back to valley").click()
       await page.waitForSelector("[data-valley]")
     }
-    await page.getByLabel("Switch to garden").click()
-    await page.waitForSelector("[data-winter-painted]",{state:"detached"})
-    assert.equal(await page.locator("[data-garden-poster]").isVisible(),true)
-    assert.equal(await page.locator("[data-winter-frame]").evaluate(el=>el.width),1)
+    await page.getByLabel("Exit fullscreen").click()
+    await page.waitForSelector("[data-immersed]",{state:"detached"})
+    await page.waitForSelector("[data-valley][data-winter-painted]")
+    assert.equal(await page.locator("[data-winter-frame]").isVisible(),true)
     assert.deepEqual(errors,[])
   }finally{await browser.close()}
 })
