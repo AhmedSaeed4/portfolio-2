@@ -93,9 +93,15 @@ export const houseShader = `
       // Glass uses a single plane tracked in lightTrack. Sampling depth
       // behind the panes would bend mullions as the viewpoint changes.
       float bounce=max((lit.r-dusk.r)*(1.-lamp),(dusk.r-dark.r)*dim);
-      // Avoid a second exposure change at the stop, even on patches
-      // where the lamp difference is too faint for the wall threshold.
-      coverage*=max(floorMask,smoothstep(.012,.055,bounce))*(1.-windowArea);
+      // The travel estimate can cool even unlit snow at the eaves.
+      // Keep the measured lights-off pass while the cameras still line
+      // up, then release it with distance as depth projection loses accuracy.
+      float aligned=1.-smoothstep(.002,.08,abs(arrivalOffset.z));
+      // A large blue difference puts the snow on a different surface
+      // (for example, a tree behind the roof). Keep the video edge there.
+      float match=1.-smoothstep(.035,.10,abs(base.b-dusk.b));
+      float measured=max(smoothstep(.012,.055,bounce),(1.-lamp)*aligned*match);
+      coverage*=max(floorMask,measured)*(1.-windowArea);
       if(coverage<=0.)return base;
     }
     vec3 result=surface(lit,dusk,dark,lamp,dim);
@@ -235,9 +241,9 @@ export const houseShader = `
     float core=bulb*smoothstep(.01,.14,red);
     cold=mix(cold,vec3(.65,.79,1.)*mix(.12,.30,haze),core);
     vec3 result=mix(base,cold,warm);
-    // Partially illuminated snow is still blue, but has excess red and
-    // green. Limit those channels to the surrounding snow's proportions.
-    float snowLine=smoothstep(.8,2.6,coord.y);
+    // Near the porch, only cool roof snow that actually carries warm light.
+    // Keep the full correction on the ground and at valley distances.
+    float snowLine=smoothstep(.8,2.6,coord.y)*mix(1.,warm,detail*nearPorch);
     float powder=max(ground,snowLine)*smoothstep(.27,.45,base.b);
     vec3 ambient=min(base,vec3(.655,.805,1.)*base.b);
     result=mix(result,min(result,ambient),powder);

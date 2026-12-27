@@ -44,6 +44,17 @@ export default function RootLayout({
       lang="en"
       className={`${instrument.variable} ${inter.variable} ${interTight.variable}`}
     >
+      <head>
+        {/* Pages serves the normal HTML for repeated slashes. Give the
+            Next router the matching path before it starts hydration. */}
+        <script dangerouslySetInnerHTML={{ __html: String.raw`
+          if (location.pathname.includes("//")) {
+            const url = new URL(location.href);
+            url.pathname = url.pathname.replace(/\/{2,}/g, "/");
+            history.replaceState(history.state, "", url.href);
+          }
+        ` }} />
+      </head>
       <body>
         <MenuLayer><SmoothScroll /><PageTransitionEnd /><ScrollReveals />{children}<ChatWidget /></MenuLayer>
       </body>

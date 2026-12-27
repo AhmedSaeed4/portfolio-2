@@ -44,6 +44,12 @@ async function capture(page){
       const regions=cottage?
         [[265,1030,471,1100],[517,1070,667,1111],[1077,1034,1220,1050],[1340,1100,1475,1140],[1745,1100,1888,1155]]:
         [[891,1103,996,1142],[1560,1120,1690,1160],[1200,1076,1365,1092],[1000,1175,1112,1192],[619,1156,730,1200]]
+      // At frame 169 the travel shader has taken over, but the camera
+      // has barely moved. Sample the porch gable and the long lodge eave
+      // separately so a brief local change cannot average away.
+      const eaves=cottage?
+        [[1042,611,1108,637],[1100,587,1165,613],[1362,427,1427,453]]:
+        [[936,640,1057,665],[1141,640,1251,664],[1378,640,1607,667]]
       // Compare the entire visible snowfield, in small tiles, with the
       // unlit and porch-only reference renders. An always-on patch would
       // otherwise incorrectly pass the indoor-switch independence check.
@@ -71,7 +77,7 @@ async function capture(page){
           gl.uniform1fv(power,bits)
           draw.apply(gl,args)
           gl.readPixels(x,y,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels)
-          samples.push({door,state,ground:regions.map(mean),lights:panes.map(mean),floor:floor.map(mean)})
+          samples.push({door,state,ground:regions.map(mean),roof:eaves.map(mean),lights:panes.map(mean),floor:floor.map(mean)})
         }
       }
       gl.uniform1fv(power,previous)
@@ -149,8 +155,11 @@ async function check(page){
     assert.equal(count,name==="cottage"?32:16)
     const ref=stopped
     for(const [phase,samples] of Object.entries({inbound,stopped,outbound})){
-      let drift=0,spill=0,maxError=0
-      for(const {state,ground,lights,door,floor} of samples){
+      let drift=0,roofDrift=0,spill=0,maxError=0
+      for(const {state,ground,roof,lights,door,floor} of samples){
+        for(const [i,value] of roof.entries()){
+          roofDrift=Math.max(roofDrift,Math.abs(value-ref[state].roof[i]))
+        }
         for(const [i,value] of floor.entries()){
           spill=Math.max(spill,Math.abs(value-samples[state&lamp].floor[i]))
           if(phase==="stopped")maxError=Math.max(maxError,Math.abs(value-expected[state&lamp?1:0][i]))
@@ -164,7 +173,8 @@ async function check(page){
           if(state&bit)assert(value>samples[state^bit].lights[i]+6,name+" "+phase+" light "+i)
         }
       }
-      console.log(name,phase,"ground drift",drift.toFixed(2),"indoor spill",spill.toFixed(2))
+      console.log(name,phase,"ground drift",drift.toFixed(2),"roof drift",roofDrift.toFixed(2),"indoor spill",spill.toFixed(2))
+      assert(roofDrift<2.5,name+" "+phase+" roof lighting changed at the handoff")
       if(phase==="stopped"){
         console.log(name,"worst ground tile error",maxError.toFixed(2))
         assert(maxError<3,name+" snow diverged from the ground render")
