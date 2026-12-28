@@ -4,9 +4,11 @@ import { useEffect, useRef } from "react"
 // place on the page while the stage expands into the viewport.
 export function useSceneView() {
   const ref = useRef<HTMLDivElement>(null)
+  const enterHint = useRef<HTMLSpanElement>(null)
   useEffect(() => {
     const stage = ref.current!
     const slot = stage.parentElement!
+    const hint = enterHint.current!
     const canvas = stage.querySelector<HTMLCanvasElement>("canvas[data-axis-live]")!
     const close = stage.querySelector<HTMLButtonElement>("[data-exit]")!
     const reduced = matchMedia("(prefers-reduced-motion: reduce)")
@@ -16,6 +18,39 @@ export function useSceneView() {
     let active = false, closing = false, ownsScreen = false
     let tap: PointerEvent | undefined
     const inert: HTMLElement[] = []
+
+    // Measure and place the hint only after the mouse settles, outside the render loop.
+    const desktop = matchMedia("(min-width: 1025px) and (hover: hover) and (pointer: fine)")
+    let hintTimer: number | undefined
+    function hideHint() {
+      if (hintTimer === undefined) return
+      window.clearTimeout(hintTimer)
+      hintTimer = undefined
+      hint.removeAttribute("data-visible")
+    }
+    canvas.addEventListener("pointermove", e => {
+      if (active || e.pointerType !== "mouse" || !desktop.matches) return
+      hideHint()
+      if (e.buttons) return
+      const {clientX, clientY} = e
+      hintTimer = window.setTimeout(() => {
+        if (stage.querySelector("[data-visit]")) return
+        const box = slot.getBoundingClientRect()
+        const gap = 22, inset = 8
+        const width = hint.offsetWidth, height = hint.offsetHeight
+        const left = clientX + gap + width > Math.min(box.right, innerWidth) - inset
+          ? clientX - gap - width : clientX + gap
+        const top = Math.max(Math.max(box.top, 0) + inset,
+          Math.min(clientY - height / 2, Math.min(box.bottom, innerHeight) - height - inset))
+        hint.style.left = left - box.left + "px"
+        hint.style.top = top - box.top + "px"
+        hint.dataset.visible = ""
+      }, 450)
+    }, options)
+    for (const type of ["pointerleave", "pointerdown", "pointercancel"] as const)
+      canvas.addEventListener(type, hideHint, options)
+    for (const type of ["scroll", "resize", "blur"] as const)
+      window.addEventListener(type, hideHint, options)
 
     function setImmersed(value: boolean) {
       if (stage.hasAttribute("data-immersed") === value) return
@@ -68,6 +103,7 @@ export function useSceneView() {
     }
     function enter() {
       if (active) return
+      hideHint()
       const from = bounds(slot.getBoundingClientRect())
       active = true
       stage.dataset.active = ""
@@ -131,7 +167,7 @@ export function useSceneView() {
     document.addEventListener("fullscreenchange", () => {
       if (ownsScreen && !document.fullscreenElement) leave()
     }, options)
-    return () => { events.abort(); release() }
+    return () => { events.abort(); hideHint(); release() }
   }, [])
-  return ref
+  return {stage: ref, enterHint}
 }
