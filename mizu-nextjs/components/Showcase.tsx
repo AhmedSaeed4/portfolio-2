@@ -7,6 +7,7 @@ import { homeContent } from "@/data/home";
 import { workPresentations } from "@/data/work";
 import ProjectArtwork from "@/components/ProjectArtwork";
 import { useSceneView } from "./useSceneView";
+import { ValleyFocus } from "./ValleyFocus";
 import { createSpinGesture } from "./axisSpin";
 import { createWinterAudio, winterMuted, type WinterAudio } from "./axisAudio";
 import type { House } from "./axisFlight";
@@ -162,6 +163,7 @@ function AxisCanvas() {
         if (!winter && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase()==="w") reveal();
       }} />
     <div className={styles.fixtures} data-fixtures="" role="group" aria-label="House lights and front door" />
+    <ValleyFocus />
     {!scene && visit && (
       // eslint-disable-next-line @next/next/no-img-element
       <img className={styles.arrival} src={`/axis/flight/${visit}.webp`} alt={visit === "cottage" ? "Red cottage" : "Timber lodge"}

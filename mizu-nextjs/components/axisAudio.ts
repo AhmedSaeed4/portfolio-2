@@ -12,8 +12,13 @@ const cues={
   shut:[1.89,.72,.42],
 } as const
 type Cue=keyof typeof cues
-type Layer="valley"|"air"|"foley"
+type Layer="valley"|"air"|"foley"|"scan"
 export type WinterAudio=ReturnType<typeof createWinterAudio>
+
+// scan.mp3 has a single attack mixed into the R2 sustain. Only the
+// sustain wraps. The release is a separate cut after the loop guard.
+const scanLoopStart=1.6, scanLoopEnd=7.1, scanOut=7.5
+const scanWind=.63 // About 4 dB below the normal valley ambience.
 
 // Crossfade a second of overlapping wind after decoding. The loop point
 // now joins consecutive source samples even with MP3 padding.
@@ -34,8 +39,10 @@ export function createWinterAudio(stage:HTMLElement){
   const {signal}=events
   let muted=winterMuted(),winter=false,visible=false
   let context:AudioContext|undefined, master:GainNode|undefined
-  let bed:GainNode|undefined, air:GainNode|undefined, pan:StereoPannerNode|undefined
+  let bed:GainNode|undefined, air:GainNode|undefined, wind:GainNode|undefined, pan:StereoPannerNode|undefined
   let effects:AudioBuffer|undefined
+  let scanBuffer:AudioBuffer|undefined, scanStarted:number|undefined
+  let scanVoice:{source:AudioBufferSourceNode,gain:GainNode}|undefined
   let sleep:number|undefined
   let lastFrame=-1, lastChange=0, speed=0, shelter=0, side=0
   let lastWind=-1, lastAir=-1
@@ -43,12 +50,63 @@ export function createWinterAudio(stage:HTMLElement){
   const enabled=()=>winter && !muted && stage.hasAttribute("data-immersed") && !signal.aborted
   const audible=()=>enabled() && visible && !document.hidden
 
+  function fadeScan(){
+    if(!scanVoice || !context)return
+    const {source,gain}=scanVoice
+    scanVoice=undefined
+    gain.gain.setTargetAtTime(0,context.currentTime,.023)
+    source.stop(context.currentTime+.14)
+  }
+
+  function playScan(release=false){
+    const ctx=context
+    if(!ctx || !master || !scanBuffer || scanVoice || !audible())return
+    if(!release && scanStarted===undefined)return
+    const source=ctx.createBufferSource(), gain=ctx.createGain()
+    source.buffer=scanBuffer
+    source.connect(gain).connect(master)
+    scanVoice={source,gain}
+    source.onended=()=>{
+      if(scanVoice?.source===source)scanVoice=undefined
+      source.disconnect()
+      gain.disconnect()
+    }
+    if(release){
+      gain.gain.value=.32
+      source.start(0,scanOut)
+      return
+    }
+    source.loop=true
+    source.loopStart=scanLoopStart
+    source.loopEnd=scanLoopEnd
+    // A slow decode or unmute joins the current hold without replaying the hit.
+    const elapsed=(performance.now()-scanStarted!)/1000
+    const offset=elapsed<scanLoopEnd ? elapsed :
+      scanLoopStart+(elapsed-scanLoopStart)%(scanLoopEnd-scanLoopStart)
+    gain.gain.value=0
+    gain.gain.setTargetAtTime(.32,ctx.currentTime,.008)
+    source.start(0,offset)
+  }
+
+  function scan(held:boolean,release=true){
+    if(held===(scanStarted!==undefined))return
+    scanStarted=held ? performance.now() : undefined
+    // Keep the existing camera mix intact under the scan and ease it back
+    // as colour returns, even if the scan clip hasn't decoded yet.
+    if(context && wind)wind.gain.setTargetAtTime(held ? scanWind : 1,context.currentTime,held ? .12 : .17)
+    const wasPlaying=!!scanVoice
+    fadeScan()
+    if(held)playScan()
+    else if(release && wasPlaying)playScan(true)
+  }
+
   async function load(ctx:AudioContext,layer:Layer,output:AudioNode){
     const response=await fetch("/axis/audio/"+layer+".mp3",{signal})
     if(!response.ok)return
     const buffer=await ctx.decodeAudioData(await response.arrayBuffer())
     if(signal.aborted)return
     if(layer==="foley"){effects=buffer;return}
+    if(layer==="scan"){scanBuffer=buffer;playScan();return}
     windLoop(buffer)
     const source=ctx.createBufferSource()
     source.buffer=buffer
@@ -72,13 +130,16 @@ export function createWinterAudio(stage:HTMLElement){
     master.connect(ctx.destination)
     bed=ctx.createGain()
     bed.gain.value=.17
-    bed.connect(master)
     air=ctx.createGain()
     air.gain.value=0
+    wind=ctx.createGain()
+    wind.gain.value=scanStarted===undefined ? 1 : scanWind
+    wind.connect(master)
+    bed.connect(wind)
     pan=ctx.createStereoPanner()
-    air.connect(pan).connect(master)
+    air.connect(pan).connect(wind)
     // Fetch independently so a missing clip can't take away the other sounds.
-    void Promise.allSettled([load(ctx,"foley",master),load(ctx,"air",air),load(ctx,"valley",bed)])
+    void Promise.allSettled([load(ctx,"foley",master),load(ctx,"air",air),load(ctx,"valley",bed),load(ctx,"scan",master)])
   }
 
   function sync(){
@@ -91,7 +152,9 @@ export function createWinterAudio(stage:HTMLElement){
     if(audible()){
       if(ctx.state!=="running")void ctx.resume().catch(()=>{})
       master.gain.setTargetAtTime(1,ctx.currentTime,.095)
+      playScan()
     }else{
+      fadeScan()
       // Stop queued one-shots so a latch can't replay after unmuting.
       const fade=document.hidden ? .008 : .055
       master.gain.setTargetAtTime(0,ctx.currentTime,fade)
@@ -178,5 +241,5 @@ export function createWinterAudio(stage:HTMLElement){
     clearTimeout(sleep)
     if(context)void context.close().catch(()=>{})
   }
-  return {enable,mute,play,flight,mix,dispose}
+  return {enable,mute,play,scan,flight,mix,dispose}
 }

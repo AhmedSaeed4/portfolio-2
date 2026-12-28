@@ -3,6 +3,8 @@ import { createSpinGesture } from "./axisSpin"
 import { createIceSpray, freezeGarden } from "./axisReveal"
 import { createFrost, createSpindrift, createWoodsmoke, frostShader } from "./axisWeather"
 import { createSnow } from "./axisSnow"
+import { createFocus } from "./axisFocus"
+import { scanFront } from "./axisFocusShader"
 import { createFlight, type House } from "./axisFlight"
 import * as T from "three"
 import { createBeads } from "./axisPhysics"
@@ -26,8 +28,8 @@ const speed = Math.PI / 16
 
 // Hit regions in the original Blender sensor gate.
 const houses = [
-  {x:1299,y:1164,halfWidth:65,halfHeight:36},
-  {x:1886,y:1231,halfWidth:67,halfHeight:37},
+  {x:1299,y:1164,halfWidth:65,halfHeight:36,depth:183},
+  {x:1886,y:1231,halfWidth:67,halfHeight:37,depth:157},
 ]
 
 const gardenShader = `
@@ -61,7 +63,9 @@ const glassShader = `
   uniform sampler2D shell, beads, valley;
   ${frostShader}
   uniform vec2 pointer;
-  uniform float hover, winter, bloom;
+  uniform float hover, winter, bloom, scan, chosen;
+  ${scanFront}
+  varying vec3 viewPoint;
   varying vec3 local, world, surface;
   vec3 daylight(float y) {
     return vec3(.85,.88,.88) - vec3(.51,.45,.54)*smoothstep(-1.35,3.25,y);
@@ -111,7 +115,19 @@ const glassShader = `
     vec2 d = world.xy - pointer;
     float sheen = exp(-dot(d,d)*.48);
     float glint = pow(max(0.,dot(normalize(surface),normalize(vec3(-d*.36,1.)))),16.);
-    color += vec3(.87,.97,1.) * hover * (sheen*(.105+.22*rim)+glint*.065);
+    color += vec3(.87,.97,1.) * hover * (1.-smoothstep(0.,.28,scan)) * (sheen*(.105+.22*rim)+glint*.065);
+    if(scan>0.){
+      float t=scan-sweepTime(viewPoint)+.023*world.y-.011*world.x;
+      float level=smoothstep(-.022,.033,t);
+      float picked=smoothstep(1.,2.,chosen);
+      float bevel=smoothstep(.06,.6,rim);
+      float l=dot(color,vec3(.24,.66,.1));
+      float spec=.51*sky+.8*sun+bevel*(.20+.34*max(n.y,0.));
+      float etched=pow(max(l-.13,0.),1.55)*(.71+picked*.64)+spec+.17*frost;
+      vec3 silver=vec3(.98,.988,1.02)*etched+.08*reflected*bevel;
+      color=mix(color,silver,level);
+      color+=vec3(.97,.985,1.)*scanBand(t,.064)*(.08+.75*l+.42*bevel+spec);
+    }
     gl_FragColor=vec4(color,1.);
   }
 `
@@ -177,9 +193,18 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
   const wide = {value:garden}
   const valley:{value:T.Texture} = {value:garden}
   const lights = new T.Vector2()
-  const snow = createSnow(time,winter)
+  const stops=Array.from(stage.querySelectorAll<HTMLButtonElement>("[data-house]"))
+  let impulse=0, active=-1, direction=-1
+  const focus=createFocus(stage,canvas,stops,()=>{
+    impulse=direction*3.8
+    canvas.focus({preventScroll:true})
+  },()=>active!==-1,signal,audio.scan)
+  const scanEye=new T.Vector2()
+  let layerBlend=0
+  const flight=createFlight(stage,lights,audio,renderer,focus,scanEye)
+  const snow = createSnow(time,winter,flight.scanProjection)
   const smoke = createWoodsmoke(time)
-  const flight=createFlight(stage,lights,audio,renderer)
+  let waitingForScan=false
   flight.scene.add(smoke,snow)
   let progress=0, winterRequested=false
   let loading: Promise<void> | undefined
@@ -243,6 +268,15 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
       powder.setTerrain(ground.value)
       flight.setValleyLighting(lighting.value)
       valley.value=color.value
+      // Only the scan uses the V52 sensor passes. Fail independently on
+      // slow networks and keep the original winter entrance independent.
+      for(const [name,apply] of [["overlook-range",flight.setTerrain],["overlook-normal",flight.setNormals],
+        ["overlook-beyond",flight.setBeyond]] as const){
+        void loadValleyTexture(name).then(map=>{
+          if(signal.aborted)map.dispose()
+          else apply(map)
+        }).catch(()=>{})
+      }
     }).finally(()=>{loading=undefined})
     await loading
   }
@@ -294,12 +328,13 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
   const aim=new T.Vector2()
   const bodyMatrix=new T.Matrix4()
   const body = new T.Mesh(geo,new T.ShaderMaterial({
-    uniforms:{bodyMatrix:{value:bodyMatrix},shell:{value:shell},beads:{value:target.texture},valley,winter,bloom,chill:frost.chill,hover,pointer:{value:pointer}},
-    vertexShader:`uniform mat4 bodyMatrix; varying vec3 local, world, surface;
+    uniforms:{bodyMatrix:{value:bodyMatrix},shell:{value:shell},beads:{value:target.texture},valley,winter,bloom,chill:frost.chill,hover,pointer:{value:pointer},scan:focus.scan,chosen:focus.selected},
+    vertexShader:`uniform mat4 bodyMatrix; varying vec3 local, world, surface, viewPoint;
       void main(){
         local=position; world=(bodyMatrix*vec4(position,1.)).xyz;
         surface=normalMatrix*normal;
-        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+        viewPoint=(modelViewMatrix*vec4(position,1.)).xyz;
+        gl_Position=projectionMatrix*vec4(viewPoint,1.);
       }`,
     fragmentShader:glassShader
   }))
@@ -318,14 +353,17 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
   const sculpture=new T.Group()
   sculpture.add(body,powder.mesh,wind)
   scene.add(sculpture)
-  const stops=Array.from(stage.querySelectorAll<HTMLButtonElement>("[data-house]"))
   let highlighted=-1
   const back=flight.back
   function visit(name:House,finish:(failed:boolean)=>void){
     if(flight.active || !winterRequested || valley.value===garden) return finish(true)
     highlighted=-1
     tracking=false
+    focus.depart()
     flight.visit(name,finish)
+    // Buffer immediately but hold frame zero until the valley has its natural colour.
+    waitingForScan=focus.scan.value>0
+    if(waitingForScan)flight.setVisible(false)
   }
   renderer.setClearColor(0,0)
   const mouse=new T.Vector2()
@@ -333,7 +371,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
   const pivotPoint=new T.Vector2()
   const origin=new T.Vector2()
   const fine=matchMedia('(hover:hover) and (pointer:fine)')
-  let angle=0, direction=-1, active=-1, hoverTarget=0, moved=false
+  let angle=0, hoverTarget=0, moved=false
   let lastAngle=0, downX=0, downY=0, lastX=0, central=false
   let paused=false, visible=false, frame=0, last=0, accumulator=0
   let tracking=false
@@ -364,6 +402,9 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
     aim.copy(screenPoint).divideScalar(camera.zoom)
     aim.x+=cx+camera.position.x
     aim.y+=cy+camera.position.y
+    // Undo the eye translation at the mount before rotating into glass space.
+    aim.x+=scanEye.x/winterScale
+    aim.y+=scanEye.y/winterScale
     pivotPoint.copy(aim)
     const turn=yaw*travel.value
     // The front of the glass is 1.1 units forward of its spin axis.
@@ -375,12 +416,12 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
       return
     }
     const hovering=tracking && active===-1 && !hoverTarget && fine.matches
-    const x=(aim.x-background.position.x)*winterZoom
-    const y=(aim.y-background.position.y)*winterZoom
+    const x=(aim.x-scanEye.x/winterScale-background.position.x)*winterZoom
+    const y=(aim.y-scanEye.y/winterScale-background.position.y)*winterZoom
     for(let i=0;i<houses.length;i++) {
       const house=houses[i]
-      const px=(.5+x/gateWidth)*3024
-      const py=(.5-y/gateHeight)*2217
+      const px=(.5+(x+43*scanEye.x/house.depth)/gateWidth)*3024
+      const py=(.5-(y+43*scanEye.y/house.depth)/gateHeight)*2217
       const over=highlighted===i || (hovering && Math.abs(px-house.x)<house.halfWidth && Math.abs(py-house.y)<house.halfHeight)
       const current=lights.getComponent(i)
       const level=T.MathUtils.damp(current,over ? 1 : 0,over ? 7 : 4.5,dt)
@@ -395,6 +436,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
     return Math.max(ax,ay)<3.1 && Math.min(ax,ay)<1.1
   }
   const options={signal}
+  const glassPin=new T.Vector3()
   stops.forEach((button,i)=>{
     button.addEventListener("pointerenter",e=>{if(e.pointerType==="mouse") highlighted=i},options)
     button.addEventListener("pointerleave",()=>{highlighted=-1},options)
@@ -404,8 +446,8 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
     const scale=Math.max(w/width,h/height)
     for(const [i,button] of stops.entries()){
       const house=houses[i]
-      const x=((house.x/3024-.5)*gateWidth)/winterZoom+background.position.x
-      const y=((.5-house.y/2217)*gateHeight)/winterZoom+background.position.y
+      const x=((house.x/3024-.5)*gateWidth-43*scanEye.x/house.depth)/winterZoom+background.position.x
+      const y=((.5-house.y/2217)*gateHeight-43*scanEye.y/house.depth)/winterZoom+background.position.y
       const left=(w-width*scale)*px+scale*(width/2+(x-camera.position.x-cx)*camera.zoom)
       const top=(h-height*scale)*py+scale*(height/2-(y-camera.position.y-cy)*camera.zoom)
       button.toggleAttribute("data-edge",left<0 || left>w || top<0 || top>h)
@@ -415,11 +457,21 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
       button.style.width=size+"px"
       button.style.height=tall+"px"
       button.style.transform="translate("+Math.round(left-size/2)+"px,"+Math.round(top-tall/2)+"px)"
+      focus.position(i,left,top+(i===0 ? -1:1)*(tall*.52+9))
+    }
+    if(focus.active){
+      glassPin.copy(body.position)
+      sculpture.localToWorld(glassPin).project(flight.camera)
+      const x=(w-width*scale)*px+scale*width*(glassPin.x+1)/2
+      const y=(h-height*scale)*py+scale*height*(1-glassPin.y)/2
+      focus.position(2,x-3.45*scale*camera.zoom,y)
     }
   }
   canvas.addEventListener('pointerdown',e=>{
     if(flight.active) return
     if(active!==-1 || !e.isPrimary || e.button!==0 || !point(e)) return
+    focus.depart()
+    impulse=0
     // Let mouse grabs focus the canvas natively without the keyboard ring.
     // Keep the grab out of the stage's tap-to-enter handler.
     if(e.pointerType==='mouse') e.stopPropagation()
@@ -473,6 +525,13 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
   }
   for(const name of ['pointerup','pointercancel','lostpointercapture'] as const) canvas.addEventListener(name,release,options)
   canvas.addEventListener('pointerleave',()=>{tracking=false},options)
+  // Continue tracking across labels and house targets above the canvas.
+  let scanTracking=false
+  stage.addEventListener("pointermove",e=>{
+    scanTracking=focus.active && e.pointerType==="mouse" && fine.matches
+    if(scanTracking && e.target!==canvas)point(e)
+  },options)
+  stage.addEventListener("pointerleave",()=>{scanTracking=false},options)
   canvas.addEventListener('keydown',e=>{
     if(flight.active) return
     if(e.key==='ArrowRight') direction=-1
@@ -487,10 +546,18 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
     const elapsed=last?Math.min(.15,(now-last)/1000):0
     const dt=Math.min(.05,elapsed)
     last=now
+    const previousScan=focus.scan.value
+    const motion=focus.update(elapsed)
+    if(previousScan!==focus.scan.value && (focus.scan.value===0 || focus.scan.value===1))refreshStill=true
+    if(waitingForScan && !focus.scan.value && !freeze){
+      waitingForScan=false
+      flight.setVisible(true)
+    }
     if(entering) syncCamera()
     handoff = active!==-1 ? 0 : Math.max(0,handoff-dt)
     const running = !paused && handoff===0
-    if(running) time.value+=elapsed
+    const simulation=elapsed*motion
+    if(running) time.value+=simulation
     const toWinter=winterRequested && valley.value!==garden
     const prior = travel.value
     progress=T.MathUtils.clamp(progress+(toWinter?elapsed:-elapsed)/3.25,0,1)
@@ -508,8 +575,11 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
     if (stage.hasAttribute('data-moving')) aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight)
     immersion=T.MathUtils.clamp(immersion+(immersed ? elapsed/1.35 : -elapsed/.76),0,1)
     const view=T.MathUtils.smootherstep(immersion,0,1)
-    const follow=1-Math.exp(-elapsed*4)
-    const weight=tracking && immersed ? view : 0
+    const t=focus.scan.value
+    const pull=T.MathUtils.smootherstep(t,.045,.61)
+    const follow=1-Math.exp(-elapsed*(4+4*pull))
+    if(!focus.active)scanTracking=false
+    const weight=(tracking || scanTracking) && immersed ? view : 0
     look.x+=(gaze.x*weight-look.x)*follow
     look.y+=(gaze.y*weight-look.y)*follow
     if (!immersed && !view) look.set(0,0)
@@ -522,16 +592,29 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
     // Fit both cabins and the post inside the portrait crop. Keep the garden
     // framing and the original camera transform on wider screens.
     const portrait=travel.value*(1-T.MathUtils.smoothstep(fraction,.22,.54))
-    const fit=T.MathUtils.lerp(Math.max(.595,fraction*.965),Math.max(.46,2.04*fraction),portrait)
+    // The scan needs room to the left of the cottage for its pin on tall phones.
+    const fit=T.MathUtils.lerp(Math.max(.595,fraction*.965),Math.max(.46-.1*pull,2.04*fraction),portrait)
     const framing=T.MathUtils.lerp(1,fit,available)
     overscan.value=T.MathUtils.smoothstep(1-framing,0,.025)
     const scale=T.MathUtils.lerp(1,winterZoom,travel.value)
-    const zoom=scale*framing
+    // Pull the lens back as the front crosses the fence. Hold the wider
+    // composition until release. Reserve the outer 1.6% of the gate on
+    // either side for the closest snowbank at full lateral camera travel.
+    const kick=focus.kick.value
+    const room=T.MathUtils.smoothstep(fraction,.45,.76)*(1-.26*T.MathUtils.smoothstep(fraction,.9,1))
+    // The exit pulls back a little before the original lens settles.
+    // The terrain, snow, sculpture and grid all use this same framing.
+    const zoom=scale*framing*(1+(.032*kick-.049*pull-.015*focus.recoil.value)*room)
     const reframe=T.MathUtils.lerp(.268*(1-T.MathUtils.smoothstep(fraction,.205,.615)),.112,portrait)
     const shift=available*(reframe*framing-.36*(1-fraction))*width
     const baseY=cy+winterDrop*travel.value
-    camera.position.x=cx*(1/scale-1)+(shift+offsetX+.18*look.x)/zoom
-    camera.position.y=baseY/scale-cy+(offsetY+.085*look.y)/zoom
+    // Only slide once the clean valley and its depth layers are resident.
+    // Keep the original crop if a slow connection delays either pass.
+    if(flight.hasLayers)layerBlend=Math.min(1,layerBlend+elapsed*3)
+    const lean=pull*T.MathUtils.smootherstep(layerBlend,0,1)
+    scanEye.set(.24*look.x*lean,.135*look.y*lean)
+    camera.position.x=cx*(1/scale-1)+(shift+offsetX+.18*look.x*(1-pull))/zoom
+    camera.position.y=baseY/scale-cy+(offsetY+.085*look.y*(1-pull)-.13*pull*room)/zoom
     if(camera.zoom!==entranceZoom*zoom){
       camera.zoom=entranceZoom*zoom
       camera.updateProjectionMatrix()
@@ -542,7 +625,6 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
     let cropFlight=false
     if(travel.value>0){
       const [px,py]=getComputedStyle(canvas).objectPosition.split(" ").map(v=>parseFloat(v)/100)
-      if(valleyReady) positionStops(px,py)
       snow.material.uniforms.range.value=flight.update(valley.value,width*winterZoom/(gateWidth*camera.zoom),
         (cx+camera.position.x-background.position.x)*winterZoom/gateWidth,
         (cy+camera.position.y-background.position.y)*winterZoom/gateWidth,aspect,px,py,dt)
@@ -564,6 +646,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
         sculpture.position.set(-axle+axle*winterScale*Math.cos(yaw),0,-.82)
         flight.scene.add(sculpture)
       }
+      if(valleyReady) positionStops(px,py)
     }
     if(winterRequested)audio.mix(progress,immersion)
     if(!inSnow && sculpture.parent!==scene){
@@ -589,8 +672,14 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
       if(active!==-1 && (prior!==travel.value || immersion>0)) lastAngle=pivotPoint.angle()
     }
     if(inSnow)momentum=0
+    // Spin is an explicit interaction, independent of the user's Space pause.
+    if(impulse && simulation>0){
+      const decay=Math.exp(-simulation*1.25)
+      angle+=impulse*(1-decay)/1.25
+      impulse=Math.abs(impulse)<.005 ? 0 : impulse*decay
+    }
     if(sculpture.visible && active===-1 && running){
-      angle+=direction*speed*(1-.82*winter.value)*elapsed*T.MathUtils.smoothstep(time.value,0,1.4)
+      angle+=direction*speed*(1-.82*winter.value)*simulation*T.MathUtils.smoothstep(time.value,0,1.4)
       if(momentum){
         const decay=Math.exp(-elapsed*2.6)
         angle+=momentum*(1-decay)/2.6
@@ -600,23 +689,25 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
     spray.visible=progress>0 && progress<.86
     if(spray.visible)emit(progress*3.25,angle,direction,canvas.width*camera.zoom/width)
     hoverTarget=active!==-1 || (tracking && onGlass()) ? 1 : 0
+    if(hoverTarget && !canvas.hasAttribute("data-glass"))focus.choose(2)
     updateLights(dt)
     if (canvas.hasAttribute("data-glass")!==!!hoverTarget) canvas.toggleAttribute("data-glass",!!hoverTarget)
     const blend=1-Math.exp(-dt*9)
     hover.value+=(hoverTarget-hover.value)*blend
     pointer.lerp(aim,blend)
     if(sculpture.visible) {
-      frost.update(running || active!==-1 ? elapsed : 0,winter.value,angle-body.rotation.z)
+      const physics=active!==-1 ? elapsed : running || impulse ? simulation : 0
+      frost.update(physics,winter.value,angle-body.rotation.z)
       // The mount turns, while the local Z axis keeps spinning.
       body.rotation.set(
-        -.021*look.y-T.MathUtils.clamp(pointer.y,-3,3)*hover.value*.009,
-        yaw*travel.value + .032*look.x + T.MathUtils.clamp(pointer.x,-3,3)*hover.value*.009,
+        (-.021*look.y-T.MathUtils.clamp(pointer.y,-3,3)*hover.value*.009)*(1-pull),
+        yaw*travel.value + (.032*look.x + T.MathUtils.clamp(pointer.x,-3,3)*hover.value*.009)*(1-pull),
         angle
       )
       body.updateMatrix()
       bodyMatrix.copy(body.matrix)
-      powder.update(body,winter.value,running || active!==-1 ? elapsed : 0)
-      if(running || active!==-1) accumulator+=dt
+      powder.update(body,winter.value,physics)
+      accumulator+=Math.min(.05,physics)
       while(accumulator>=1/60){step(angle,1/60);accumulator-=1/60}
       spheres.material.uniforms.up.value.set(Math.sin(angle),Math.cos(angle))
       // InstancedMesh initializes each matrix to identity. Only the last
@@ -663,14 +754,14 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
     cancelAnimationFrame(frame)
     last=0
     const enabled=visible && !document.hidden && !renderer.getContext().isContextLost()
-    flight.setVisible(enabled)
+    flight.setVisible(enabled && !waitingForScan)
     if(enabled) frame=requestAnimationFrame(draw)
   }
   const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting; playback()})
   function sizeCanvas(){
     if (stage.hasAttribute('data-moving')) return
     aspect=canvas.clientWidth/Math.max(1,canvas.clientHeight)
-    if (tracking) projectPointer()
+    if (tracking || scanTracking) projectPointer()
     const density=Math.min(2,devicePixelRatio)
     // CSS cover crops the 1920:880 canvas on a 16:9 screen. Allow enough
     // pixels for the full 1080p film when expanded.
@@ -687,7 +778,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
   observer.observe(canvas)
   // Switching applications can blur a fullscreen window without hiding it.
   // A hidden tab may receive no more RAFs, so capture one zero-time draw.
-  window.addEventListener('blur',()=>{refreshStill=true},options)
+  window.addEventListener('blur',()=>{refreshStill=true;scanTracking=false;tracking=false},options)
   document.addEventListener('visibilitychange',()=>{
     playback()
     if(document.hidden && visible && travel.value===1 && !renderer.getContext().isContextLost())draw(0,true)

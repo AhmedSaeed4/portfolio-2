@@ -29,7 +29,7 @@ function setup(initial){
     createGain(){const gain=param();this.gains.push(gain);return {...node(),gain}}
     createStereoPanner(){const pan=param();this.pans.push(pan);return {...node(),pan}}
     createBufferSource(){
-      const source={...node(),playbackRate:param(),start(){},stop(){this.stopped=true}}
+      const source={...node(),playbackRate:param(),start(time,offset){this.offset=offset},stop(time){this.stopped=true;this.stopTime=time}}
       this.sources.push(source)
       return source
     }
@@ -98,7 +98,8 @@ test("winter audio loads on demand, respects mute and never stacks loops on resu
   mixer.mute(false)
   await new Promise(resolve=>setImmediate(resolve))
   const [ctx]=contexts
-  assert.equal(audioFiles.length,3)
+  assert.equal(audioFiles.length,4)
+  assert.ok(audioFiles.includes("/axis/audio/scan.mp3"))
   assert.equal(ctx.sources.length,2)
   mixer.play("on")
   assert.equal(ctx.sources.length,3)
@@ -120,6 +121,83 @@ test("winter audio loads on demand, respects mute and never stacks loops on resu
   assert.equal(contexts.length,1)
   mixer.dispose()
   assert.equal(ctx.state,"closed")
+})
+
+test("scan rolls from a single attack into the sustain and releases exactly once",async()=>{
+  const {mixer,contexts,expand}=setup()
+  expand(true)
+  mixer.enable(true)
+  await new Promise(resolve=>setImmediate(resolve))
+  const [ctx]=contexts
+  const base=ctx.sources.length
+  mixer.scan(true)
+  mixer.scan(true)
+  assert.equal(ctx.sources.length,base+1)
+  const hold=ctx.sources.at(-1)
+  assert.ok(hold.offset<.1)
+  assert.equal(hold.loop,true)
+  assert.equal(hold.loopStart,1.6)
+  assert.equal(hold.loopEnd,7.1)
+  ctx.currentTime=65
+  mixer.scan(false)
+  mixer.scan(false)
+  const release=ctx.sources.at(-1)
+  assert.equal(ctx.sources.length,base+2)
+  assert.equal(hold.stopTime,65.14)
+  assert.equal(release.buffer,hold.buffer)
+  assert.equal(release.offset,7.5)
+  assert.ok(!release.loop)
+  mixer.scan(true)
+  assert.ok(release.stopped)
+  hold.onended()
+  release.onended()
+  const next=ctx.sources.at(-1)
+  mixer.scan(false,false)
+  assert.ok(next.stopped)
+  assert.equal(ctx.sources.length,base+3)
+  mixer.dispose()
+})
+
+test("early release, mute and hidden tabs do not leave a scan running or queue a stale hit",async()=>{
+  const {mixer,contexts,expand,hide}=setup()
+  expand(true)
+  mixer.enable(true)
+  mixer.scan(true)
+  mixer.scan(false)
+  await new Promise(resolve=>setImmediate(resolve))
+  const [ctx]=contexts
+  assert.equal(ctx.sources.length,2)
+  mixer.scan(true)
+  mixer.mute(true)
+  assert.ok(ctx.sources.at(-1).stopped)
+  mixer.mute(false)
+  const resumed=ctx.sources.at(-1)
+  assert.ok(resumed.loop && !resumed.stopped)
+  hide(true)
+  assert.ok(resumed.stopped)
+  mixer.scan(false)
+  hide(false)
+  assert.equal(ctx.sources.length,4)
+  mixer.dispose()
+})
+
+test("scan lowers only the wind and restores it on release or cancellation",()=>{
+  const {mixer,contexts,expand}=setup()
+  expand(true)
+  mixer.enable(true)
+  mixer.mix(1,1)
+  const [master,bed,air,wind]=contexts[0].gains
+  const normal=[master.value,bed.value,air.value]
+  assert.equal(wind.value,1)
+  for(const release of [true,false]){
+    mixer.scan(true)
+    mixer.mix(1,1)
+    assert.equal(wind.value,.63)
+    assert.deepEqual([master.value,bed.value,air.value],normal)
+    mixer.scan(false,release)
+    assert.equal(wind.value,1)
+  }
+  mixer.dispose()
 })
 
 test("air follows each camera path and falls quiet at the porch and valley",()=>{
