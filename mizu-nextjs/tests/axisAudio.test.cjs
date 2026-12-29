@@ -29,7 +29,7 @@ function setup(initial){
     createGain(){const gain=param();this.gains.push(gain);return {...node(),gain}}
     createStereoPanner(){const pan=param();this.pans.push(pan);return {...node(),pan}}
     createBufferSource(){
-      const source={...node(),playbackRate:param(),start(time,offset){this.offset=offset},stop(time){this.stopped=true;this.stopTime=time}}
+      const source={...node(),playbackRate:param(),start(time,offset){this.startTime=time;this.offset=offset},stop(time){this.stopped=true;this.stopTime=time}}
       this.sources.push(source)
       return source
     }
@@ -98,8 +98,9 @@ test("winter audio loads on demand, respects mute and never stacks loops on resu
   mixer.mute(false)
   await new Promise(resolve=>setImmediate(resolve))
   const [ctx]=contexts
-  assert.equal(audioFiles.length,4)
+  assert.equal(audioFiles.length,5)
   assert.ok(audioFiles.includes("/axis/audio/scan.mp3"))
+  assert.ok(audioFiles.includes("/axis/audio/labels.mp3"))
   assert.equal(ctx.sources.length,2)
   mixer.play("on")
   assert.equal(ctx.sources.length,3)
@@ -178,6 +179,51 @@ test("early release, mute and hidden tabs do not leave a scan running or queue a
   mixer.scan(false)
   hide(false)
   assert.equal(ctx.sources.length,4)
+  mixer.dispose()
+})
+
+test("the layered label cue plays once and fades on release, mute or hiding",async()=>{
+  const {mixer,contexts,expand,hide}=setup()
+  expand(true)
+  mixer.enable(true)
+  await new Promise(resolve=>setImmediate(resolve))
+  const [ctx]=contexts
+  const base=ctx.sources.length
+  mixer.revealLabels(.07)
+  assert.equal(ctx.sources.length,base)
+  mixer.scan(true)
+  ctx.currentTime=2
+  mixer.revealLabels(.07)
+  mixer.revealLabels(.07)
+  const reveal=ctx.sources.at(-1)
+  const level=ctx.gains.at(-1)
+  assert.equal(ctx.sources.length,base+2)
+  assert.equal(reveal.startTime,2.07)
+  assert.ok(level.value>0 && !reveal.loop)
+  ctx.currentTime=2.45
+  mixer.scan(false)
+  assert.equal(level.value,0)
+  assert.equal(reveal.stopTime,ctx.currentTime+.018)
+  assert.equal(ctx.sources.at(-1).offset,7.5)
+  mixer.scan(true)
+  mixer.revealLabels(0)
+  const instant=ctx.sources.at(-1)
+  assert.equal(instant.startTime,ctx.currentTime)
+  mixer.mute(true)
+  assert.ok(instant.stopped)
+  mixer.mute(false)
+  assert.ok(ctx.sources.at(-1).loop)
+  mixer.scan(false,false)
+  mixer.scan(true)
+  mixer.revealLabels(.07)
+  const last=ctx.sources.at(-1)
+  hide(true)
+  assert.ok(last.stopped)
+  const count=ctx.sources.length
+  mixer.revealLabels(.07)
+  mixer.scan(false)
+  hide(false)
+  assert.equal(ctx.sources.length,count)
   mixer.dispose()
 })
 

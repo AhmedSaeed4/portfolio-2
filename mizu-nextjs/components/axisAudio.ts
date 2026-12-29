@@ -12,7 +12,7 @@ const cues={
   shut:[1.89,.72,.42],
 } as const
 type Cue=keyof typeof cues
-type Layer="valley"|"air"|"foley"|"scan"
+type Layer="valley"|"air"|"foley"|"scan"|"labels"
 export type WinterAudio=ReturnType<typeof createWinterAudio>
 
 // scan.mp3 has a single attack mixed into the R2 sustain. Only the
@@ -42,7 +42,9 @@ export function createWinterAudio(stage:HTMLElement){
   let bed:GainNode|undefined, air:GainNode|undefined, wind:GainNode|undefined, pan:StereoPannerNode|undefined
   let effects:AudioBuffer|undefined
   let scanBuffer:AudioBuffer|undefined, scanStarted:number|undefined
-  let scanVoice:{source:AudioBufferSourceNode,gain:GainNode}|undefined
+  let labelBuffer:AudioBuffer|undefined
+  type Voice={source:AudioBufferSourceNode,gain:GainNode}
+  let scanVoice:(Voice & {labels?:Voice})|undefined
   let sleep:number|undefined
   let lastFrame=-1, lastChange=0, speed=0, shelter=0, side=0
   let lastWind=-1, lastAir=-1
@@ -52,10 +54,30 @@ export function createWinterAudio(stage:HTMLElement){
 
   function fadeScan(){
     if(!scanVoice || !context)return
-    const {source,gain}=scanVoice
+    const {source,gain,labels}=scanVoice
     scanVoice=undefined
+    if(labels){
+      // A release can land halfway through the electronic sound.
+      labels.gain.gain.setTargetAtTime(0,context.currentTime,.003)
+      labels.source.stop(context.currentTime+.018)
+    }
     gain.gain.setTargetAtTime(0,context.currentTime,.023)
     source.stop(context.currentTime+.14)
+  }
+
+  function revealLabels(delay:number){
+    const ctx=context
+    if(!ctx || ctx.state!=="running" || !audible() || !labelBuffer ||
+      scanStarted===undefined || !scanVoice || scanVoice.labels)return
+    // The pulses, click and sweep are mixed at their original offsets.
+    // Start them together on the audio clock, outside the scan loop.
+    const source=ctx.createBufferSource(), gain=ctx.createGain()
+    scanVoice.labels={source,gain}
+    source.buffer=labelBuffer
+    gain.gain.value=.34
+    source.connect(gain).connect(scanVoice.gain)
+    source.onended=()=>{source.disconnect();gain.disconnect()}
+    source.start(ctx.currentTime+delay)
   }
 
   function playScan(release=false){
@@ -107,6 +129,7 @@ export function createWinterAudio(stage:HTMLElement){
     if(signal.aborted)return
     if(layer==="foley"){effects=buffer;return}
     if(layer==="scan"){scanBuffer=buffer;playScan();return}
+    if(layer==="labels"){labelBuffer=buffer;return}
     windLoop(buffer)
     const source=ctx.createBufferSource()
     source.buffer=buffer
@@ -139,7 +162,10 @@ export function createWinterAudio(stage:HTMLElement){
     pan=ctx.createStereoPanner()
     air.connect(pan).connect(wind)
     // Fetch independently so a missing clip can't take away the other sounds.
-    void Promise.allSettled([load(ctx,"foley",master),load(ctx,"air",air),load(ctx,"valley",bed),load(ctx,"scan",master)])
+    void Promise.allSettled([
+      load(ctx,"foley",master),load(ctx,"air",air),load(ctx,"valley",bed),
+      load(ctx,"scan",master),load(ctx,"labels",master)
+    ])
   }
 
   function sync(){
@@ -241,5 +267,5 @@ export function createWinterAudio(stage:HTMLElement){
     clearTimeout(sleep)
     if(context)void context.close().catch(()=>{})
   }
-  return {enable,mute,play,scan,flight,mix,dispose}
+  return {enable,mute,play,scan,revealLabels,flight,mix,dispose}
 }

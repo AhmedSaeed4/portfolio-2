@@ -24,7 +24,7 @@
   white-space: nowrap;
 }
 .focus button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
-.hold, .subject {
+.hold, .subject::before {
   border-radius: 24px;
   background: var(--panel);
   border: 1px solid var(--border);
@@ -57,12 +57,14 @@
   --reach: 54px;
   --rise: 32px;
   --direction: 1;
-  --delay: 75ms;
+  /* The three peaks of the label sound arrive near 14, 155 and 249 ms. */
+  --beat: calc(var(--cue) + 234ms);
+  --dock: 100% 50%;
   --line: rgb(255 255 255 / .46);
   opacity: 0;
 }
-.pin[data-pin="1"] { --direction: -1; --delay: 44ms; }
-.pin[data-pin="2"] { --delay: 0ms; --reach: 44px; --rise: 26px; }
+.pin[data-pin="1"] { --direction: -1; --beat: calc(var(--cue) + 140ms); --dock: 0% 50%; }
+.pin[data-pin="2"] { --beat: var(--cue); --reach: 44px; --rise: 26px; }
 .focus[data-revealed] .pin { visibility: inherit; opacity: 1; }
 .point {
   position: absolute; width: 6px; height: 6px; left: -3px; top: -3px;
@@ -77,39 +79,102 @@
 }
 .subject {
   position: absolute; right: var(--reach); bottom: var(--rise);
-  padding: 0 16px; width: max-content;
+  padding: 0 17px; width: max-content; overflow: hidden; isolation: isolate;
+  border-radius: 24px;
+}
+.subject::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  transform-origin: var(--dock);
 }
 .subject svg { flex-shrink: 0; }
 .pin[data-pin="1"] .subject {
   right: auto; bottom: auto; left: var(--reach); top: var(--rise);
 }
 .pin[data-selected] { --line: rgb(255 255 255 / .9); }
-.pin[data-selected] .subject {
-  color: var(--color-brand-ink); background: var(--color-on-dark);
-}
+.pin[data-selected] .subject { color: var(--color-brand-ink); }
+.pin[data-selected] .subject::before { background: var(--color-on-dark); }
 .pin[data-selected] .subject:focus-visible { outline-color: var(--color-on-dark); }
 .pin[data-selected] .point::before { inset: -7px; }
 .focus:not([data-revealed]) .subject { pointer-events: none; }
 @media (prefers-reduced-motion:no-preference) {
-  .pin { transition: opacity .1s ease, visibility 0s .1s; }
-  .focus[data-revealed] .pin { transition: opacity .14s var(--ease) var(--delay), visibility 0s; }
+  /* Transitions reverse from the current pose if Q is released mid-draw. */
+  .pin { transition: opacity .11s ease .08s, visibility 0s .19s; }
+  .focus[data-revealed] .pin { transition: none; }
   .focus { transition: visibility 0s .18s; }
   [data-immersed][data-valley]:not([data-moving]):not(:has([data-visit])) > .focus { transition-delay: 0s; }
-  .focus[data-revealed] .leader { transition: stroke-dashoffset .24s var(--ease) var(--delay); stroke-dashoffset: 0; }
-  .leader { stroke-dasharray: 110; stroke-dashoffset: -110; }
-  .focus[data-revealed] .subject { animation: label-in .26s var(--ease) calc(.07s + var(--delay)) backwards; }
+  .point {
+    scale: 0; opacity: 0;
+    transition: scale .09s ease .09s, opacity .08s ease .1s;
+  }
+  .focus[data-revealed] .point {
+    scale: 1; opacity: 1;
+    transition: scale .16s cubic-bezier(.2,.85,.4,1.28) var(--beat), opacity .05s ease var(--beat);
+  }
   .point::before { transition: inset .2s var(--ease), border-color .2s; }
-  .subject { transition: color .18s, background-color .18s; }
+  .focus[data-revealed] .point::after {
+    content: ""; position: absolute; inset: -6px; border-radius: 50%;
+    border: 1px solid var(--color-on-dark); opacity: 0;
+    animation: ping .34s ease-out var(--beat);
+  }
+  .leader path {
+    stroke-dasharray: 100; stroke-dashoffset: 100;
+    transition: stroke-dashoffset .125s ease-in .045s;
+  }
+  .focus[data-revealed] .leader path {
+    stroke-dashoffset: 0;
+    transition: stroke-dashoffset .19s cubic-bezier(.38,0,.23,1) calc(var(--beat) + 32ms);
+  }
+  .subject { visibility: hidden; transition: visibility 0s .12s; }
+  .focus[data-revealed] .subject {
+    --box: calc(var(--beat) + 176ms);
+    visibility: inherit; transition: visibility 0s var(--box), color .18s;
+  }
+  /* Only the backing expands. Type stays at its native width. */
+  .subject::before {
+    scale: .08 .48; opacity: 0;
+    transition: scale .095s ease-in, opacity .075s ease-in;
+  }
+  .focus[data-revealed] .subject::before {
+    scale: 1; opacity: 1;
+    transition: scale .225s var(--ease) var(--box), opacity .08s ease var(--box), background-color .18s;
+  }
+  .subject span, .subject svg {
+    opacity: 0; translate: 0 4px;
+    transition: opacity .07s ease-in, translate .09s ease-in;
+  }
+  .focus[data-revealed] .subject span {
+    opacity: 1; translate: none;
+    transition: opacity .105s ease-out calc(var(--box) + 64ms), translate .19s var(--ease) calc(var(--box) + 64ms);
+  }
+  /* The click closes the stagger. The sweep that follows crosses each label once. */
+  .focus[data-revealed] .subject svg {
+    opacity: 1; translate: none;
+    transition: opacity .09s ease-out calc(var(--cue) + 564ms), translate .18s var(--ease) calc(var(--cue) + 564ms);
+  }
+  .focus[data-revealed] .subject::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(110deg, transparent 25%, currentColor 50%, transparent 75%);
+    opacity: 0; animation: sweep .31s var(--ease) calc(var(--cue) + 591ms);
+  }
   .hold { transition: opacity .17s ease, background-color .18s; }
   [data-immersed][data-valley]:not([data-moving]):not(:has([data-visit])) > .focus:not([data-scan]) .hold {
     transition: opacity .3s ease .12s, background-color .18s;
   }
 }
-@keyframes label-in { from { opacity: 0; translate: calc(6px * var(--direction)) 0; } }
+@keyframes ping {
+  0% { opacity: .8; scale: .6; }
+  100% { opacity: 0; scale: 2; }
+}
+@keyframes sweep {
+  from { translate: -100% 0; opacity: 0; }
+  35% { opacity: .16; }
+  to { translate: 100% 0; opacity: 0; }
+}
 @media (max-width: 860px), (max-height: 540px) {
   .focus { font-size: 13px; }
   .pin { --reach: 36px; --rise: 27px; }
   .focus button { padding-inline: 12px; gap: 6px; }
+  .focus .subject { padding-inline: 13px; }
 }
 @media (max-width: 600px) {
   .pin { --rise: 42px; }
@@ -131,24 +196,32 @@
 /* In the narrow crop run the line vertically to the closest edge of its label. */
 @media (max-aspect-ratio: 6/5), (max-width: 600px), (max-height: 440px) {
   .pin .leader { display: none; }
+  .pin[data-pin] { --anchor: 50%; --dock: var(--anchor) 100%; }
+  .pin[data-pin="1"] { --dock: var(--anchor) 0%; }
+  .pin[data-pin="2"] { --anchor: 80%; }
   .pin::before {
     content: ""; position: absolute; left: -.5px; bottom: 0;
     height: var(--rise); width: 1px; background: var(--line);
     transform-origin: bottom; transform: scaleY(var(--direction));
   }
-  .pin[data-pin] .subject { left: 0; right: auto; transform: translateX(-50%); }
-  .pin[data-pin="2"] .subject { transform: translateX(-80%); }
+  .pin[data-pin] .subject { left: 0; right: auto; transform: translateX(calc(0px - var(--anchor))); }
+  @media (prefers-reduced-motion:no-preference) {
+    .pin::before { scale: 1 0; transition: scale .125s ease-in .045s; }
+    .focus[data-revealed] .pin::before {
+      scale: 1 1; transition: scale .19s cubic-bezier(.38,0,.23,1) calc(var(--beat) + 32ms);
+    }
+  }
 }
 @media (max-aspect-ratio: 9/10) {
-  .pin[data-pin="0"] .subject { transform: translateX(-34px); }
+  .pin[data-pin="0"] { --anchor: 34px; }
 }
 @media (max-aspect-ratio: 9/10) and (max-width: 600px) {
-  .pin[data-pin="0"] .subject { transform: translateX(-15px); }
-  .pin[data-pin="2"] .subject { transform: translateX(-50%); }
+  .pin[data-pin="0"] { --anchor: 15px; }
+  .pin[data-pin="2"] { --anchor: 50%; }
 }
 @media (min-width: 541px) and (max-width: 640px) and (max-height: 440px) {
-  .pin[data-pin="0"] .subject { transform: translateX(-65%); }
+  .pin[data-pin="0"] { --anchor: 65%; }
 }
 @media (min-width: 541px) and (max-height: 360px) {
-  .pin[data-pin="1"] .subject { transform: translateX(-20%); }
+  .pin[data-pin="1"] { --anchor: 20%; }
 }

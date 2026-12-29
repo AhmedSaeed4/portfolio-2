@@ -8,10 +8,23 @@ function observeSnow() {
   sessionStorage.setItem("mizu.winter.lights.v1","000000000")
   // Track the real decoded scan, including the native loop (no JS re-trigger).
   window.scanSounds=[]
+  window.labelSounds=[]
   window.exitFrames=[]
   const audioStart=AudioBufferSourceNode.prototype.start
   AudioBufferSourceNode.prototype.start=function(when,offset){
     const result=audioStart.apply(this,arguments)
+    // The reveal is the only one-shot played from the start of its own buffer.
+    if(this.buffer && !this.loop && offset===undefined){
+      const samples=this.buffer.getChannelData(0), rate=this.buffer.sampleRate
+      const audible=(start,end)=>samples.subarray(Math.round(start*rate),Math.round(end*rate))
+        .some(sample=>Math.abs(sample)>.05)
+      window.labelSounds.push({
+        revealed:!!document.querySelector("[data-focus-ui][data-revealed]"),
+        delay:when-this.context.currentTime,
+        // Confirm all three parts decoded, including the sweep after the click.
+        audible:audible(0,.4) && audible(.56,.63) && audible(.64,.83),
+      })
+    }
     if(this.loopStart===1.6 || offset===7.5){
       const sound={loop:this.loop,offset,ended:false}
       if (!this.loop) {
@@ -143,6 +156,26 @@ test("fullscreen scan freezes live snow and releases into both original flights"
     await page.waitForTimeout(7200)
     assert.equal((await sounds()).length,1)
     assert.equal((await sounds())[0].ended,false)
+    const labels=()=>page.evaluate(()=>window.labelSounds)
+    const [first]=await labels()
+    assert.equal((await labels()).length,1)
+    assert(first.revealed && first.audible && Math.abs(first.delay-.07)<.02)
+    // Check the browser's actual CSS timings against the three audible pulses.
+    const cues=await ui.locator("[data-pin]").evaluateAll(pins=>pins.map(pin=>{
+      const delay=(selector,pseudo)=>parseFloat(getComputedStyle(pin.querySelector(selector),pseudo).transitionDelay)
+      return {
+        point:delay(":scope > span"),line:delay("svg path"),panel:delay("button","::before"),
+        text:delay("button span"),icon:delay("button svg"),
+        settled:pin.getAnimations({subtree:true}).length===0 &&
+          getComputedStyle(pin.querySelector("button span")).opacity==="1",
+      }
+    }))
+    for(const [index,offset] of [.234,.14,0].entries()){
+      const {point,line,panel,text,icon,settled}=cues[index]
+      assert(Math.abs(point-first.delay-offset)<.02)
+      assert(point<line && line<panel && panel<text && text<icon)
+      assert(Math.abs(icon-first.delay-.608)<.06 && settled,"icons settle on the click without looping")
+    }
     const lens=await page.evaluate(()=>{window.recordExit=true;return window.snow.lens})
     await up()
     await restored()
@@ -187,14 +220,25 @@ test("fullscreen scan freezes live snow and releases into both original flights"
     const departures=await page.evaluate(()=>window.departures)
     assert(departures.length>=2)
     assert(departures.every(phase=>phase<.05))
+    const beforeTap=(await labels()).length
     await down()
     await page.waitForTimeout(120)
     await up()
     await restored()
+    assert.equal((await labels()).length,beforeTap)
+    // Interrupt the first connector before the last label opens.
+    await down()
+    await page.waitForSelector("[data-focus-ui][data-revealed]",{state:"attached"})
+    await page.waitForTimeout(150)
+    await up()
+    await restored()
+    assert.equal(await ui.locator("[data-subject]:visible").count(),0)
+    const beforePointer=(await labels()).length
     await corner()
     await hold.hover()
     await page.mouse.down()
     await scanned()
+    assert.equal((await labels()).length,beforePointer+1)
     await page.mouse.move(410,125)
     await page.mouse.up()
     await restored()

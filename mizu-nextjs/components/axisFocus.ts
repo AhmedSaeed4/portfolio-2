@@ -1,3 +1,5 @@
+import type { WinterAudio } from "./axisAudio"
+
 // Integrate a smooth velocity ramp at both ends. Keeping a linear middle
 // preserves the speed of the wave across the valley.
 function scanPhase(t:number) {
@@ -12,12 +14,16 @@ function scanPhase(t:number) {
 // A separate clock keeps the UI and camera responsive when the valley is still.
 export function createFocus(stage:HTMLElement, canvas:HTMLCanvasElement, houses:HTMLButtonElement[],
   spin:()=>void, grabbed:()=>boolean, signal:AbortSignal,
-  scanSound:(held:boolean,release?:boolean)=>void) {
+  audio:Pick<WinterAudio,"scan"|"revealLabels">) {
   const ui=stage.querySelector<HTMLElement>("[data-focus-ui]")!
   const hold=ui.querySelector<HTMLButtonElement>("[data-scan-toggle]")!
   const status=ui.querySelector<HTMLElement>("[data-scan-status]")!
   const pins=Array.from(ui.querySelectorAll<HTMLElement>("[data-pin]"))
   const labels=Array.from(ui.querySelectorAll<HTMLButtonElement>("[data-subject]"))
+  // The callouts and audio start from the same reveal, even on a slow scan.
+  // Keep the visual timing independent of mute and audio decoding.
+  const cueLeadMs=70
+  ui.style.setProperty("--cue",cueLeadMs+"ms")
   const options={signal}
   const scan={value:0}, kick={value:0}, recoil={value:0}, selected={value:-1}
   let open=false, progress=0, pointer:number|undefined
@@ -37,7 +43,7 @@ export function createFocus(stage:HTMLElement, canvas:HTMLCanvasElement, houses:
     open=false
     releaseFrom=release ? progress : 0
     releaseTime=0
-    scanSound(false,release)
+    audio.scan(false,release)
     heldKeys.clear()
     const id=pointer
     pointer=undefined
@@ -51,7 +57,7 @@ export function createFocus(stage:HTMLElement, canvas:HTMLCanvasElement, houses:
   function start() {
     if(open)return
     open=true
-    scanSound(true)
+    audio.scan(true)
     hold.setAttribute("aria-pressed","true")
     selected.value=-1
     choose(0)
@@ -146,8 +152,10 @@ export function createFocus(stage:HTMLElement, canvas:HTMLCanvasElement, houses:
       }
     }
     scan.value=scanPhase(progress)
-    if(open && scan.value>=.685 && !ui.hasAttribute("data-revealed"))
+    if(open && scan.value>=.685 && !ui.hasAttribute("data-revealed")){
       ui.dataset.revealed=""
+      audio.revealLabels(window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : cueLeadMs/1000)
+    }
     if(!progress){
       kick.value=0
       selected.value=-1

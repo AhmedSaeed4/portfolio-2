@@ -198,7 +198,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
   const focus=createFocus(stage,canvas,stops,()=>{
     impulse=direction*3.8
     canvas.focus({preventScroll:true})
-  },()=>active!==-1,signal,audio.scan)
+  },()=>active!==-1,signal,audio)
   const scanEye=new T.Vector2()
   let layerBlend=0
   const flight=createFlight(stage,lights,audio,renderer,focus,scanEye)

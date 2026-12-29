@@ -9,7 +9,7 @@ export function ValleyFocus() {
       {subjects.map((name, index) => (
         <div className={styles.pin} data-pin={index} key={name}>
           <svg className={styles.leader} viewBox="0 0 64 48" preserveAspectRatio="none" fill="none" aria-hidden="true">
-            <path d="M0 0H16L64 48" vectorEffect="non-scaling-stroke" />
+            <path d="M64 48 16 0H0" pathLength="100" vectorEffect="non-scaling-stroke" />
           </svg>
           <span className={styles.point} />
           <button type="button" className={styles.subject} data-subject={index}
