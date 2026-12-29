@@ -24,7 +24,7 @@ export function ValleyFocus() {
         </div>
       ))}
       <button type="button" className={styles.hold} data-scan-toggle="" aria-keyshortcuts="Q"
-        aria-pressed="false" aria-label="Hold Q to scan the valley" aria-describedby="scan-instructions">
+        aria-pressed="false" aria-label="Hold to scan the valley" aria-describedby="scan-instructions">
         <kbd>Q</kbd> Hold to scan
       </button>
       <span className="sr-only" id="scan-instructions">

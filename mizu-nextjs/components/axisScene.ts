@@ -1,5 +1,6 @@
 import { createPowder } from "./axisPowder"
 import { createSpinGesture } from "./axisSpin"
+import { scenePointer } from "./axisViewport"
 import { createIceSpray, freezeGarden } from "./axisReveal"
 import { createFrost, createSpindrift, createWoodsmoke, frostShader } from "./axisWeather"
 import { createSnow } from "./axisSnow"
@@ -179,7 +180,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
     const transform = getComputedStyle(poster).transform
     entering = transform !== 'none'
     entranceZoom = entering ? new DOMMatrixReadOnly(transform).a : 1
-    const {width:w,height:h} = canvas.getBoundingClientRect()
+    const {clientWidth:w,clientHeight:h} = canvas
     const scale = Math.max(w/width,h/height)
     const [px,py] = getComputedStyle(canvas).objectPosition.split(' ').map(v=>parseFloat(v)/100)
     const shift = 1-1/entranceZoom
@@ -393,13 +394,16 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
   // Match the fallback image's object-fit:cover crop, including phone framing.
   let clientX=0, clientY=0
   function point(e:PointerEvent) {
-    clientX=e.clientX
-    clientY=e.clientY
+    const p=scenePointer(stage,e)
+    clientX=p.x
+    clientY=p.y
     projectPointer()
     return onGlass()
   }
   function projectPointer() {
-    const box=canvas.getBoundingClientRect()
+    const rect=canvas.getBoundingClientRect()
+    const box=stage.dataset.turned===undefined ? rect :
+      {left:rect.top,top:-rect.right,width:rect.height,height:rect.width}
     const scale=Math.max(box.width/width,box.height/height)
     const [px,py]=getComputedStyle(canvas).objectPosition.split(' ').map(v=>parseFloat(v)/100)
     if (fine.matches && active===-1) gaze.set(
@@ -490,11 +494,11 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
     else e.preventDefault()
     active=e.pointerId
     canvas.setPointerCapture(active)
-    downX=lastX=e.clientX
-    downY=e.clientY
+    downX=lastX=clientX
+    downY=clientY
     lastAngle=pivotPoint.angle()
     central=pivotPoint.length()<.68 || e.pointerType==='touch'
-    if(!winterRequested)spin.begin(e.timeStamp,e.clientX,e.clientY,e.pointerType==='touch')
+    if(!winterRequested)spin.begin(e.timeStamp,clientX,clientY,e.pointerType==='touch')
     momentum=0
     hoverTarget=1
     moved=false
@@ -508,15 +512,15 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
     }
     if(active!==e.pointerId) return
     point(e)
-    if(!moved && Math.hypot(e.clientX-downX,e.clientY-downY)<4) return
+    if(!moved && Math.hypot(clientX-downX,clientY-downY)<4) return
     moved=true
     const delta=pivotPoint.angle()-lastAngle
-    const change=central ? (lastX-e.clientX)*.012 : Math.atan2(Math.sin(delta),Math.cos(delta))
+    const change=central ? (lastX-clientX)*.012 : Math.atan2(Math.sin(delta),Math.cos(delta))
     if(Math.abs(change)>.0005 && (central || pivotPoint.length()>.3)){
       direction=Math.sign(change)
       angle+=change
       if(!winterRequested){
-        const strength=spin.move(e.timeStamp,e.clientX,e.clientY,change)
+        const strength=spin.move(e.timeStamp,clientX,clientY,change)
         effort=Math.abs(strength)
         if(effort===1){
           momentum=strength*5.6
@@ -526,7 +530,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
       }
     }
     lastAngle=pivotPoint.angle()
-    lastX=e.clientX
+    lastX=clientX
   },options)
   function release(e:PointerEvent){
     if(active!==e.pointerId) return

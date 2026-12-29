@@ -224,6 +224,7 @@ export function createHouseControls(stage:HTMLElement, paths: Record<House, numb
     const button=buttons.get(i)
     if(!button)return 0
     const rect=button.getBoundingClientRect(),bounds=stage.getBoundingClientRect()
+    if(stage.dataset.turned!==undefined)return (rect.top+rect.height/2-bounds.top)/Math.max(1,bounds.height)*2-1
     return (rect.left+rect.width/2-bounds.left)/Math.max(1,bounds.width)*2-1
   }
   function swingDoor(opening:boolean){
@@ -354,10 +355,12 @@ export function createHouseControls(stage:HTMLElement, paths: Record<House, numb
       // Hovering a navigation control shouldn't aim the camera at it.
       if(e.target instanceof Element && e.target.closest?.("[data-visit],[data-exit],[data-sound]"))return
       const box=stage.getBoundingClientRect()
-      target.set(2*(e.clientX-box.left)/box.width-1,2*(e.clientY-box.top)/box.height-1).clampScalar(-1,1)
+      const x=2*(e.clientX-box.left)/box.width-1,y=2*(e.clientY-box.top)/box.height-1
+      if(stage.dataset.turned!==undefined)target.set(y,-x).clampScalar(-1,1)
+      else target.set(x,y).clampScalar(-1,1)
     } else if(drag?.id===e.pointerId) {
       if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>=9)drag.moved=true
-      if(drag.moved)panGoal=drag.initial+(drag.x-e.clientX)/drag.width
+      if(drag.moved)panGoal=drag.initial+(stage.dataset.turned!==undefined ? drag.y-e.clientY : drag.x-e.clientX)/drag.width
     }
   }
   stage.addEventListener("pointermove",point,options)

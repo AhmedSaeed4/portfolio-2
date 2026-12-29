@@ -9,6 +9,7 @@ import ProjectArtwork from "@/components/ProjectArtwork";
 import { useSceneView } from "./useSceneView";
 import { ValleyFocus } from "./ValleyFocus";
 import { createSpinGesture } from "./axisSpin";
+import { scenePointer } from "./axisViewport";
 import { createWinterAudio, winterMuted, type WinterAudio } from "./axisAudio";
 import type { House } from "./axisFlight";
 import styles from "./Showcase.module.css";
@@ -77,6 +78,7 @@ function AxisCanvas() {
   useEffect(() => {
     if (!staticView || winter) return;
     const canvas = ref.current!;
+    const stage = canvas.parentElement!;
     const events = new AbortController();
     const options = { signal: events.signal };
     const spin = createSpinGesture();
@@ -84,13 +86,15 @@ function AxisCanvas() {
     canvas.addEventListener("pointerdown", e => {
       if (!e.isPrimary || e.button !== 0) return;
       id = e.pointerId;
-      lastX = e.clientX;
-      spin.begin(e.timeStamp, lastX, e.clientY, e.pointerType==="touch");
+      const {x,y} = scenePointer(stage,e);
+      lastX = x;
+      spin.begin(e.timeStamp, x, y, e.pointerType==="touch");
     }, options);
     canvas.addEventListener("pointermove", e => {
       if (e.pointerId !== id) return;
-      const strength = spin.move(e.timeStamp, e.clientX, e.clientY, (e.clientX-lastX)*.012);
-      lastX = e.clientX;
+      const {x,y} = scenePointer(stage,e);
+      const strength = spin.move(e.timeStamp, x, y, (x-lastX)*.012);
+      lastX = x;
       if (Math.abs(strength) === 1) { id = -1; reveal(); }
     }, options);
     for (const type of ["pointercancel","pointerup","pointerleave"] as const)
@@ -170,12 +174,19 @@ function AxisCanvas() {
         style={{objectPosition:visit === "cottage" ? "42% center" : "54% center"}}
         onError={()=>{setTripError(true);setVisit(undefined);}} />
     )}
+    <span className={styles.tapHint} aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/>
+      </svg>
+      Tap to explore
+    </span>
     <span className={styles.spinHint} aria-hidden="true">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
         <path d="M20.8 10A9 9 0 0 0 5 6.4L3.5 8M3.5 4v4h4M3.2 14A9 9 0 0 0 19 17.6l1.5-1.6M20.5 20v-4h-4"/>
         <path d="M12 7.8v8.4M8.36 9.9l7.28 4.2m0-4.2-7.28 4.2"/>
       </svg>
       <span>{staticView ? "Swipe" : "Spin"} to reveal winter</span>
+      <span className={styles.swipe}>{staticView ? "Swipe across" : "Swipe the sculpture"} to reveal winter</span>
       <span>Press W for winter</span>
     </span>
     {failed && <span className={styles.tripError} role="status">Winter couldn't load. Try again.</span>}

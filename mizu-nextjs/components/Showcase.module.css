@@ -49,6 +49,17 @@
 @media (prefers-reduced-motion:no-preference) {
   .enterHint[data-visible] { transition: opacity .18s var(--ease); }
 }
+.tapHint { display: none; }
+@media (pointer: coarse) and (max-width: 600px), (pointer: coarse) and (max-height: 600px) {
+  .stage:not([data-active]):not(:has([data-visit])) .tapHint {
+    display: inline-flex; position: absolute; z-index: 1;
+    top: var(--intro-padding); left: var(--intro-padding); pointer-events: none;
+    align-items: center; gap: 7px; padding: 8px 12px;
+    background: rgb(8 16 26 / .7); border: 1px solid rgb(255 255 255 / .32);
+    border-radius: 24px; font-size: 13px; font-weight: 500; line-height: 1.2;
+  }
+  .stage:not([data-active]) .spinHint { display: none; }
+}
 .spinHint {
   position: absolute; z-index: 1; pointer-events: none; user-select: none;
   top: max(var(--intro-padding),env(safe-area-inset-top)); left: max(var(--intro-padding),env(safe-area-inset-left));
@@ -58,8 +69,15 @@
   transition: opacity .45s ease, transform .55s var(--ease);
 }
 .spinHint svg { filter: drop-shadow(0 1px 3px #081423); }
-.spinHint span:last-child, [data-axis-live]:focus-visible ~ .spinHint span:first-of-type { display: none; }
-[data-axis-live]:focus-visible ~ .spinHint span:last-child { display: inline; }
+.spinHint span:last-child, .spinHint .swipe { display: none; }
+@media (pointer: fine) {
+  [data-axis-live]:focus-visible ~ .spinHint span:first-of-type { display: none; }
+  [data-axis-live]:focus-visible ~ .spinHint span:last-child { display: inline; }
+}
+@media (pointer: coarse) {
+  .spinHint span:first-of-type { display: none; }
+  .spinHint .swipe { display: inline; }
+}
 [data-axis-live][data-winter] ~ .spinHint { opacity: 0; transform: translateY(-6px); visibility: hidden; transition: opacity .45s, transform .55s var(--ease), visibility 0s .55s; }
 @media (max-width:600px) {
   .spinHint { font-size: 13px; gap: 6px; }
@@ -235,6 +253,47 @@
 .stage[data-active] .returnButton { left: max(var(--intro-padding), env(safe-area-inset-left)); }
 .stage[data-active] :is(canvas,img) { transition: object-position .73s var(--ease); touch-action: none; }
 .stage[data-immersed] :is(canvas,img) { object-position: 86% center; }
+.stage[data-phone] {
+  height: 100dvh;
+  --scene-top: max(12px, env(safe-area-inset-top));
+  --scene-left: max(16px, env(safe-area-inset-left));
+  --scene-right: max(16px, env(safe-area-inset-right));
+  --scene-bottom: max(12px, env(safe-area-inset-bottom));
+}
+/* With browser toolbars visible, a phone can be wider than the film.
+   Centre the usable frame so the chimneys and doorstep stay in view. */
+@media (min-aspect-ratio: 11/5) {
+  .stage[data-phone] {
+    inset-inline: max(0px, 50vw - 110dvh) auto;
+    width: min(100vw, 220dvh);
+    box-shadow: 0 0 0 100vmax #101316;
+  }
+}
+/* Rotate only the expanded stage. Keep its controls in the safe area even
+   on phones where the OS leaves the browser viewport in portrait. */
+.stage[data-turned] {
+  inset: 50% auto auto 50%;
+  top: 50dvh;
+  width: 100vh; height: 100vw;
+  width: min(100dvh, 220dvw); height: 100dvw;
+  transform: translate(-50%, -50%) rotate(90deg);
+  --scene-top: max(12px, env(safe-area-inset-right));
+  --scene-left: max(16px, env(safe-area-inset-top));
+  --scene-right: max(16px, env(safe-area-inset-bottom));
+  --scene-bottom: max(12px, env(safe-area-inset-left));
+}
+@media (max-aspect-ratio: 5/11) {
+  .stage[data-turned] { box-shadow: 0 0 0 100vmax #101316; }
+}
+.stage[data-phone][data-immersed] :is(canvas,img) { object-position: 86% center; }
+.stage[data-phone][data-immersed] img.winterStill { object-position: center; }
+.stage[data-phone] :is(.returnButton,.exit,.sound,.spinHint) { top: var(--scene-top); }
+.stage[data-phone] :is(.returnButton,.spinHint) { left: var(--scene-left); }
+.stage[data-phone] .exit { right: var(--scene-right); }
+.stage[data-phone] .sound { right: calc(var(--scene-right) + 54px); }
+/* Keep the minimum 44px lantern target clear of the centre of the lodge door. */
+.stage[data-phone]:has([data-visit="lodge"]) .fixtures button[data-lantern] { translate: 0 -7px; }
+.stage[data-phone][data-moving] :is(canvas,.house,.fixtures button) { pointer-events: none; }
 @media (hover:hover) and (pointer:fine) {
   .stage canvas { cursor: zoom-in; }
   .stage[data-active] canvas { cursor: default; }

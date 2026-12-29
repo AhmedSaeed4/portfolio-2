@@ -47,6 +47,8 @@
   border-radius: 6px; font: 500 12px/1 var(--font-sans);
   background: var(--color-on-dark); color: var(--color-brand-ink);
 }
+[data-phone] .focus .hold { right: var(--scene-right); bottom: var(--scene-bottom); padding-inline: 16px; }
+[data-phone] .hold kbd { display: none; }
 @media (hover:hover) and (pointer:fine) {
   .hold:hover { background: var(--color-brand-ink); }
 }
@@ -225,3 +227,7 @@
 @media (min-width: 541px) and (max-height: 360px) {
   .pin[data-pin="1"] { --anchor: 20%; }
 }
+/* These media queries see the physical portrait viewport on a turned phone. */
+[data-turned] .pin[data-pin="0"] { --rise: 21px; --anchor: 50%; }
+[data-turned] .pin[data-pin="1"] { --rise: 12px; }
+[data-turned] .pin[data-pin="2"] { --rise: 34px; --anchor: 80%; }

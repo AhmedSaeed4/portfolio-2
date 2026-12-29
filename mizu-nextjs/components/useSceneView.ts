@@ -12,10 +12,16 @@ export function useSceneView() {
     const canvas = stage.querySelector<HTMLCanvasElement>("canvas[data-axis-live]")!
     const close = stage.querySelector<HTMLButtonElement>("[data-exit]")!
     const reduced = matchMedia("(prefers-reduced-motion: reduce)")
+    const phone = matchMedia("(pointer: coarse) and (max-width: 600px), (pointer: coarse) and (max-height: 600px)")
+    const portrait = matchMedia("(orientation: portrait)")
+    const orientation = screen.orientation as (ScreenOrientation & {
+      lock?: (orientation: "landscape") => Promise<void>
+    }) | undefined
     const events = new AbortController()
     const options = {signal: events.signal}
     let animation: Animation | undefined
     let active = false, closing = false, ownsScreen = false
+    let requestedLock = false
     let tap: PointerEvent | undefined
     const inert: HTMLElement[] = []
 
@@ -59,16 +65,36 @@ export function useSceneView() {
       stage.dispatchEvent(new Event("immersionchange"))
     }
     function bounds(box: DOMRect) {
+      const turned = stage.hasAttribute("data-turned")
       return {
-        top: box.top + "px", left: box.left + "px",
+        top: (turned ? box.top + box.height / 2 : box.top) + "px",
+        left: (turned ? box.left + box.width / 2 : box.left) + "px",
+        transform: turned ? "translate(-50%, -50%) rotate(0deg)" : "none",
         width: box.width + "px", height: box.height + "px",
         borderRadius: getComputedStyle(slot).borderRadius,
       }
+    }
+    // Use a landscape stage even in browsers that don't offer fullscreen
+    // or orientation lock. As soon as the viewport turns, remove the CSS turn.
+    function orient() {
+      if (!active || !stage.hasAttribute("data-phone")) return
+      stage.toggleAttribute("data-turned", portrait.matches)
+      if (animation) finishTransition()
+      else canvas.dispatchEvent(new Event("viewresize"))
+    }
+    portrait.addEventListener("change", orient, options)
+    function unlock() {
+      if (!requestedLock) return
+      requestedLock = false
+      try { orientation?.unlock() } catch { /* The browser already exited fullscreen. */ }
     }
     function release() {
       animation?.cancel()
       animation = undefined
       active = closing = false
+      unlock()
+      delete stage.dataset.turned
+      delete stage.dataset.phone
       delete stage.dataset.active
       delete stage.dataset.moving
       setImmersed(false)
@@ -82,6 +108,17 @@ export function useSceneView() {
       }
       ownsScreen = false
     }
+    function finishTransition() {
+      if (closing) {
+        release()
+        canvas.focus({preventScroll:true})
+      } else {
+        animation?.cancel()
+        animation = undefined
+        delete stage.dataset.moving
+      }
+      canvas.dispatchEvent(new Event("viewresize"))
+    }
     function transition(from: Keyframe, to: Keyframe) {
       animation?.cancel()
       stage.dataset.moving = ""
@@ -89,24 +126,20 @@ export function useSceneView() {
         duration: reduced.matches ? 0 : closing ? 760 : 1100,
         easing: "cubic-bezier(.65,0,.16,1)", fill: "both",
       })
-      animation.onfinish = () => {
-        if (closing) {
-          release()
-          canvas.focus({preventScroll:true})
-        } else {
-          animation?.cancel()
-          animation = undefined
-          delete stage.dataset.moving
-        }
-        canvas.dispatchEvent(new Event("viewresize"))
+      animation.onfinish = e => {
+        if (e.target === animation) finishTransition()
       }
     }
     function enter() {
       if (active) return
       hideHint()
-      const from = bounds(slot.getBoundingClientRect())
+      const slotBox = slot.getBoundingClientRect()
       active = true
       stage.dataset.active = ""
+      if (phone.matches) {
+        stage.dataset.phone = ""
+        stage.toggleAttribute("data-turned", portrait.matches)
+      }
       setImmersed(true)
       stage.dataset.lenisPrevent = ""
       stage.setAttribute("role", "dialog")
@@ -121,7 +154,8 @@ export function useSceneView() {
           }
         }
       }
-      transition(from, {top:"0px",left:"0px",width:"100%",height:"100%",borderRadius:"0px"})
+      // The other keyframe comes from the stage CSS, including its rotation.
+      transition(bounds(slotBox), {})
       // Some mobile browsers only support video fullscreen. In that case
       // the same animation still fills the visible browser viewport.
       if (document.fullscreenEnabled && !document.fullscreenElement) {
@@ -129,6 +163,10 @@ export function useSceneView() {
         document.documentElement.requestFullscreen().then(() => {
           if ((!active || closing) && document.fullscreenElement === document.documentElement) {
             void document.exitFullscreen().catch(() => {})
+          } else if (active && !closing && stage.hasAttribute("data-phone") &&
+                     document.fullscreenElement === document.documentElement && orientation?.lock) {
+            requestedLock = true
+            void orientation.lock("landscape").catch(() => { requestedLock = false })
           }
         }).catch(() => { ownsScreen = false })
       }
@@ -137,9 +175,15 @@ export function useSceneView() {
       if (!active || closing) return
       closing = true
       setImmersed(false)
-      const from = bounds(stage.getBoundingClientRect())
-      from.borderRadius = getComputedStyle(stage).borderRadius
+      // A turned bounding rectangle is in screen coordinates. Animate from
+      // the actual CSS pose so the canvas doesn't snap upright on exit.
+      const style = getComputedStyle(stage)
+      const from = animation ? {
+        top: style.top, left: style.left, width: style.width, height: style.height,
+        borderRadius: style.borderRadius, transform: style.transform,
+      } : {}
       transition(from, bounds(slot.getBoundingClientRect()))
+      unlock()
       if (ownsScreen && document.fullscreenElement === document.documentElement) {
         void document.exitFullscreen().catch(() => {})
       }
@@ -156,6 +200,11 @@ export function useSceneView() {
       if (tap?.pointerId === e.pointerId && e.target === canvas &&
           Math.hypot(e.clientX-tap.clientX,e.clientY-tap.clientY)<=7) enter()
       tap = undefined
+    }, options)
+    // A phone can already be in winter after a flick on the inline preview.
+    // Let a house tap start its normal flight in the expanded view as well.
+    stage.addEventListener("click", e => {
+      if (!active && phone.matches && e.target instanceof Element && e.target.closest("[data-house]")) enter()
     }, options)
     canvas.addEventListener("keydown", e => {
       if (e.key === "Enter") { e.preventDefault(); enter() }
