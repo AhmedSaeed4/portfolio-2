@@ -40,7 +40,7 @@ function observeSnow() {
   const play=HTMLMediaElement.prototype.play
   window.departures=[]
   HTMLMediaElement.prototype.play=function(){
-    if(this instanceof HTMLVideoElement && this.src.includes("/axis/flight/")){
+    if(this instanceof HTMLVideoElement && document.querySelector("[data-visit]")){
       window.departures.push(window.snow?.scan)
     }
     return play.apply(this,arguments)

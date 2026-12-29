@@ -29,9 +29,19 @@ The preparation script also checks all other generated assets against that limit
 
 The winter flights use silent, single-track H.264 movies with 354 frames at
 24 fps. Frame 180 starts the return and must be a keyframe. The Pages build
-copies the return footage from each subsequent keyframe into shorter clips in
-`out/axis/flight`. Only early returns on browsers unable to seek the original
-movie need these clips. Keep the generated manifests and videos together.
+packages the original samples as indexed fMP4 fragments in `out/axis/flight`.
+Keep the index, versioned init file and all matching `.m4s` files together.
+The player buffers each approach section alongside the corresponding return,
+so reversing can seek in memory on hosts that serve whole files. The original
+MP4 and keyframe-based return clips provide the native playback fallback.
+
+`npm run dev` generates the same fragments locally. The fullscreen valley can
+prepare the first two pairs per house (about 10 MB each) unless Data Saver is
+enabled. Selecting a house cancels preloading for the other one. A cold or
+slow connection may need a longer initial buffer to sustain both directions.
+Run `node --test tests/axisStream.browser.cjs` with Playwright to check
+mid-flight reversals at five points per route, including frame timing.
+
 To test the double-slash entry and spin against the export, set `PAGES_URL`
 to the local Pages origin and run `node --test tests/axisSpin.browser.cjs`
 with Playwright available.

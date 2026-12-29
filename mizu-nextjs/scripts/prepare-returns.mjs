@@ -1,6 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 
 // The two silent Blender exports are fast-start MP4s with one AVC track.
 // Copy whole groups of pictures. Only the MP4 index and durations change.
@@ -35,7 +36,32 @@ function duration(data, offset, ticks) {
   return copy;
 }
 
-export async function prepareReturns(directory, name) {
+// A fragmented copy lets the browser append an approach group and its
+// matching return group at their original times, in either download order.
+// Keep the edit list (B-frame delay), sample description and H.264 bytes.
+function fragmentHeader({ftyp, mvhd, tkhd, edts, mdhd, hdlr, vmhd, dinf, stsd, step}) {
+  const table = box("stbl", box("stsd", stsd), box("stts", words(0, 0)),
+    box("stsc", words(0, 0)), box("stsz", words(0, 0, 0)), box("stco", words(0, 0)));
+  const media = box("mdia", box("mdhd", mdhd), box("hdlr", hdlr),
+    box("minf", box("vmhd", vmhd), box("dinf", dinf), table));
+  const track = box("trak", box("tkhd", tkhd), box("edts", edts), media);
+  const defaults = box("mvex", box("trex", words(0, tkhd.readUInt32BE(12), 1, step, 0, 0)));
+  return Buffer.concat([box("ftyp", ftyp, Buffer.from("iso6")), box("moov", box("mvhd", mvhd), track, defaults)]);
+}
+
+function fragment({first, end, sequence, step, track, offsets, delays, mdat}) {
+  const data = mdat.subarray(offsets[first], offsets[end]);
+  // tfhd default-base-is-moof. All samples after the first depend on the IDR.
+  const header = box("tfhd", words(0x020020, track, 0x01010000));
+  const time = box("tfdt", words(0, first * step));
+  const entries = [];
+  for (let i = first; i < end; i++) entries.push(offsets[i+1] - offsets[i], delays[i]);
+  const moof = offset => box("moof", box("mfhd", words(0, sequence)),
+    box("traf", header, time, box("trun", words(0x000a05, end-first, offset, 0x02000000, ...entries))));
+  return Buffer.concat([moof(moof(0).length + 8), box("mdat", data)]);
+}
+
+export async function prepareReturns(directory, name, {segmentsOnly = false} = {}) {
   const { ftyp, moov, mdat } = boxes(await readFile(join(directory, name + ".mp4")));
   const { mvhd, trak } = boxes(moov);
   const { tkhd, edts, mdia } = boxes(trak);
@@ -62,6 +88,26 @@ export async function prepareReturns(directory, name) {
   }
   assert.equal(delays.length, samples);
   assert(sync.includes(180), "Missing first return keyframe");
+  assert.equal(sync[0], 0);
+  const config = stsd.indexOf("avcC");
+  assert(config > 0 && stsd.includes("avc1"));
+  const codec = "avc1." + stsd.toString("hex", config + 5, config + 8);
+  const init = fragmentHeader({ftyp, mvhd, tkhd, edts, mdhd, hdlr, vmhd, dinf, stsd, step});
+  const version = createHash("sha256").update(init).update(moov).update(mdat).digest("hex").slice(0, 12);
+  const prefix = join(directory, name + "-" + version);
+  await writeFile(prefix + "-init.mp4", init);
+  const sizes = [];
+  for (const [i, first] of sync.entries()) {
+    const end = sync[i+1] ?? samples;
+    assert.equal(delays[first], elst.readUInt32BE(12));
+    const bytes = fragment({first, end, sequence:i+1, step, track:tkhd.readUInt32BE(12), offsets, delays, mdat});
+    sizes.push(bytes.length);
+    await writeFile(prefix + "-" + first + ".m4s", bytes);
+  }
+  await writeFile(join(directory, name + "-segments.json"), JSON.stringify({version, codec, starts:sync, sizes}));
+  if (segmentsOnly) return;
+
+  // Preserve the native playback fallback, including browsers without MSE.
   for (const first of sync.filter(i => i >= 180)) {
     const count = samples - first;
     const ticks = Math.ceil(count * mvhd.readUInt32BE(12) / 24);

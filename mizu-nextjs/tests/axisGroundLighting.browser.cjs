@@ -119,7 +119,8 @@ async function check(page){
   for(const name of ["cottage","lodge"]){
     await page.locator("[data-house="+name+"]").click()
     await page.mouse.move(25,220)
-    await page.waitForFunction(name=>window.movie?.src.includes(name+".mp4")&&window.movie.currentTime>.5,name)
+    await page.waitForFunction(name=>document.querySelector("[data-visit="+name+"]") &&
+      window.movie?.src && window.movie.currentTime>.5,name)
     await seek(169)
     const inbound=await probe("approach")
     await page.evaluate(()=>window.movie.play())

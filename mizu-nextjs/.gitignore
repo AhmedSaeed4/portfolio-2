@@ -5,6 +5,11 @@
 /.next/
 /out/
 
+# Local copies of the same lossless flight fragments built for Pages
+/public/axis/flight/*-segments.json
+/public/axis/flight/*-init.mp4
+/public/axis/flight/*.m4s
+
 # production
 /build
 

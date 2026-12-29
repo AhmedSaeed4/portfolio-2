@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node scripts/prepare-flight-dev.mjs",
     "dev": "next dev --turbopack",
     "dev:pages": "wrangler pages dev out --ip 0.0.0.0 --port 3000",
     "build": "next build",

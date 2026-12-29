@@ -7,8 +7,9 @@ const js = ts.transpileModule(fs.readFileSync('components/axisJourney.ts','utf8'
   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022},
 }).outputText
 
-async function setup(t, ready = true, fetchMovie = () => { throw Error("unexpected download") }, playback = {}) {
+async function setup(t, ready = true, fetchMovie = () => { throw Error("unexpected download") }, playback = {}, streamJourney = () => undefined, env = {}) {
   const video = Object.assign(new EventTarget(), {
+    src:"",
     ...playback,
     HAVE_FUTURE_DATA:3, readyState:ready ? 3 : 0, paused:true,
     buffered:{length:1,end:()=>2},
@@ -21,6 +22,10 @@ async function setup(t, ready = true, fetchMovie = () => { throw Error("unexpect
     present(frame){ this.next(0,{mediaTime:frame/24}) },
   })
   const three = {
+    VideoFrameTexture:class {
+      setFrame(image){this.image=image}
+      dispose(){}
+    },
     VideoTexture:class {
       version=0
       set needsUpdate(value){if(value)this.version++}
@@ -28,7 +33,9 @@ async function setup(t, ready = true, fetchMovie = () => { throw Error("unexpect
     },
   }
   const api={}
-  new Function('exports','require','document','window','fetch',js)(api,()=>three,{createElement:()=>video},globalThis,fetchMovie)
+  const modules = {three, "./axisStream":{streamJourney}}
+  new Function('exports','require','document','window','fetch','VideoFrame','performance',js)(
+    api,id=>modules[id],{createElement:()=>video},globalThis,fetchMovie,env.VideoFrame,env.performance)
   const results=[]
   const journey=api.createJourney('lodge',failed=>{
     journey.dispose()
@@ -149,6 +156,13 @@ test('a few frames of buffered video do not trigger a premature start',async t=>
   assert.equal(journey.loading,false)
 })
 
+// Blob reads can take more than one event loop turn on newer Node releases.
+async function waitForSource(video) {
+  const { setTimeout: wait } = require('node:timers/promises')
+  for (let i=0; i<100 && !video.src.startsWith('blob:'); i++) await wait(5)
+  assert.match(video.src,/^blob:/)
+}
+
 for(const noRanges of [true,false])test(noRanges?'unseekable mid-flight return uses a local copy':'seeked at zero cannot expose the approach again',async t=>{
   const urls=[]
   const {video,journey}=await setup(t,true,async url=>{
@@ -164,9 +178,8 @@ for(const noRanges of [true,false])test(noRanges?'unseekable mid-flight return u
     video.currentTime=0
     video.dispatchEvent(new Event('seeked'))
   }else assert.equal(video.currentTime,undefined)
-  await new Promise(resolve=>setImmediate(resolve))
+  await waitForSource(video)
   assert.deepEqual(urls,['/axis/flight/lodge-returns.json','/axis/flight/lodge.mp4'])
-  assert.match(video.src,/^blob:/)
   video.present(0)
   film.needsUpdate=true
   assert.equal(film.version,0)
@@ -191,7 +204,7 @@ test('the shortest matching return clip drives the original timeline',async t=>{
   video.seekable.end=()=>0
   video.present(57)
   journey.back()
-  await new Promise(resolve=>setImmediate(resolve))
+  await waitForSource(video)
   assert.deepEqual(urls,['/axis/flight/lodge-returns.json','/axis/flight/lodge-from-260.mp4'])
   video.dispatchEvent(new Event('loadedmetadata'))
   assert.ok(Math.abs(video.currentTime-36/24)<1e-6)
@@ -251,5 +264,91 @@ test('cancelling a pending route prevents late media events from starting playba
   video.dispatchEvent(new Event('canplay'))
   video.dispatchEvent(new Event('error'))
   assert.equal(video.paused,true)
+  assert.deepEqual(results,[false])
+})
+
+test("an unsupported stream falls back to the original movie and cancels preparation", async t => {
+  let stopped = 0
+  const {video,journey} = await setup(t,true,undefined,{},()=>({canStart:false,stop(){stopped++}}))
+  video.dispatchEvent(new Event("canplay"))
+  assert(journey.loading)
+  video.dispatchEvent(new Event("error"))
+  assert.equal(stopped,1)
+  assert.equal(video.src,"/axis/flight/lodge.mp4")
+  video.dispatchEvent(new Event("canplay"))
+  assert(journey.approaching)
+})
+
+test("Firefox reverses on the original frames while seeking, pauses when hidden and releases the images", async t=>{
+  let count=0, now=0, live=0, target
+  const env={performance:{now:()=>now}, VideoFrame:class {
+    constructor(){this.index=count;live++}
+    close(){live--}
+  }}
+  const {video,journey}=await setup(t,true,undefined,{
+    mozPresentedFrames:0,getVideoPlaybackQuality:()=>({totalVideoFrames:count})
+  },()=>({canStart:true,stop(){},nextKey:()=>276,reverse:i=>{target=i}}),env)
+  video.dispatchEvent(new Event("canplay"))
+  for(count=1;count<=85;count++){
+    video.currentTime=count/24
+    assert.equal(journey.clock,count/173)
+    assert(live<=17)
+  }
+  const movie=journey.texture
+  journey.back()
+  assert.equal(target,276)
+  assert(video.currentTime*24>=276 && video.currentTime*24<277)
+  const step=4600/173
+  now=step
+  assert.equal(journey.clock,84/173)
+  assert.equal(journey.texture.image.index,84)
+  journey.setVisible(false)
+  now+=1000
+  assert.equal(journey.clock,84/173)
+  video.dispatchEvent(new Event("seeked"))
+  assert(video.paused)
+  journey.setVisible(true)
+  for(let i=2;i<8;i++){
+    now+=step
+    assert.equal(journey.clock,(85-i)/173)
+    assert.equal(journey.texture.image.index,85-i)
+  }
+  now+=step
+  assert.equal(journey.clock,77/173)
+  assert.equal(journey.texture,movie)
+  assert.equal(live,0)
+  assert(!video.paused)
+  video.present(277)
+  assert.equal(journey.clock,76/173)
+})
+
+for (const when of ["before","during","after"]) test("Back "+when+" fragment recovery keeps the same pose",async t=>{
+  const reverse=[]
+  const {video,journey,results}=await setup(t,true,async url=>url.endsWith(".json")
+    ? new Response(null,{status:404}) : new Response("movie"),{},
+    ()=>({canStart:true,stop(){},nextKey:()=>354,reverse:target=>reverse.push(target)}))
+  video.dispatchEvent(new Event("canplay"))
+  video.present(84)
+  const texture=journey.texture
+  if(when==="before")journey.back()
+  video.dispatchEvent(new Event("error"))
+  assert(texture.held)
+  if(when==="during")journey.back()
+  await waitForSource(video)
+  video.dispatchEvent(new Event("loadedmetadata"))
+  if(when==="after"){
+    assert.equal(video.currentTime,84/24)
+    journey.back()
+    video.dispatchEvent(new Event("seeked"))
+  }
+  assert.equal(video.currentTime,269/24)
+  video.dispatchEvent(new Event("seeked"))
+  assert.equal(texture.held,false)
+  assert.equal(journey.texture,texture)
+  assert.equal(video.paused,false)
+  assert.deepEqual(reverse,when==="before"?[269]:[])
+  video.present(270)
+  assert.equal(journey.clock,83/173)
+  video.dispatchEvent(new Event("ended"))
   assert.deepEqual(results,[false])
 })

@@ -6,6 +6,7 @@ import { createSnow } from "./axisSnow"
 import { createFocus } from "./axisFocus"
 import { scanFront } from "./axisFocusShader"
 import { createFlight, type House } from "./axisFlight"
+import { prepareReturns, stopPreparing } from "./axisStream"
 import * as T from "three"
 import { createBeads } from "./axisPhysics"
 import type { WinterAudio } from "./axisAudio"
@@ -202,6 +203,13 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
   const scanEye=new T.Vector2()
   let layerBlend=0
   const flight=createFlight(stage,lights,audio,renderer,focus,scanEye)
+  function prepareFlights() {
+    if (stage.hasAttribute("data-immersed") && winterRequested && !flight.active && !document.hidden) prepareReturns()
+    else stopPreparing()
+  }
+  stage.addEventListener("immersionchange",prepareFlights,{signal})
+  document.addEventListener("visibilitychange",prepareFlights,{signal})
+  signal.addEventListener("abort",stopPreparing,{once:true})
   const snow = createSnow(time,winter,flight.scanProjection)
   const smoke = createWoodsmoke(time)
   let waitingForScan=false
@@ -244,6 +252,7 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
   // drag never has to upload the valley texture in the middle of a turn.
   async function setWinter(enabled:boolean) {
     winterRequested=enabled
+    prepareFlights()
     if(!enabled){
       highlighted=-1
       return
@@ -360,7 +369,10 @@ export async function startAxis(canvas: HTMLCanvasElement, signal: AbortSignal, 
     highlighted=-1
     tracking=false
     focus.depart()
-    flight.visit(name,finish)
+    flight.visit(name,failed=>{
+      finish(failed)
+      if (!failed) prepareFlights()
+    })
     // Buffer immediately but hold frame zero until the valley has its natural colour.
     waitingForScan=focus.scan.value>0
     if(waitingForScan)flight.setVisible(false)
