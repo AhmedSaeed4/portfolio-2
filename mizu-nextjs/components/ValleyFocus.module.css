@@ -1,0 +1,227 @@
+.focus {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  user-select: none;
+  visibility: hidden;
+  color: var(--color-on-dark);
+  font: 500 14px/1.25 var(--font-sans);
+  --border: rgb(255 255 255 / .32);
+  --panel: rgb(8 16 26 / .76);
+}
+[data-immersed][data-valley]:not([data-moving]):not(:has([data-visit])) > .focus { visibility: visible; }
+.focus button {
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+  font: inherit;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.focus button:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.hold, .subject::before {
+  border-radius: 24px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+}
+.focus .hold {
+  position: absolute;
+  touch-action: none;
+  right: max(var(--intro-padding), env(safe-area-inset-right));
+  bottom: max(var(--intro-padding), env(safe-area-inset-bottom));
+  padding: 0 16px 0 11px;
+  opacity: 0;
+  -webkit-touch-callout: none;
+}
+[data-immersed][data-valley]:not([data-moving]):not(:has([data-visit])) > .focus:not([data-scan]) .hold {
+  opacity: 1;
+}
+.focus[data-scan] .hold { pointer-events: none; }
+.hold kbd {
+  display: grid; place-items: center; width: 22px; height: 22px;
+  border-radius: 6px; font: 500 12px/1 var(--font-sans);
+  background: var(--color-on-dark); color: var(--color-brand-ink);
+}
+@media (hover:hover) and (pointer:fine) {
+  .hold:hover { background: var(--color-brand-ink); }
+}
+.pin {
+  position: absolute;
+  top: 0; left: 0;
+  visibility: hidden;
+  --reach: 54px;
+  --rise: 32px;
+  --direction: 1;
+  /* The three peaks of the label sound arrive near 14, 155 and 249 ms. */
+  --beat: calc(var(--cue) + 234ms);
+  --dock: 100% 50%;
+  --line: rgb(255 255 255 / .46);
+  opacity: 0;
+}
+.pin[data-pin="1"] { --direction: -1; --beat: calc(var(--cue) + 140ms); --dock: 0% 50%; }
+.pin[data-pin="2"] { --beat: var(--cue); --reach: 44px; --rise: 26px; }
+.focus[data-revealed] .pin { visibility: inherit; opacity: 1; }
+.point {
+  position: absolute; width: 6px; height: 6px; left: -3px; top: -3px;
+  background: var(--color-on-dark); border-radius: 50%;
+  box-shadow: 0 0 0 2px rgb(0 0 0 / .34);
+}
+.point::before { content: ""; position: absolute; inset: -4px; border: 1px solid var(--line); border-radius: 50%; }
+.leader {
+  position: absolute; width: var(--reach); height: calc(var(--rise) + 22px);
+  right: 0; bottom: 0; stroke: var(--line);
+  transform-origin: bottom right; transform: scale(var(--direction));
+}
+.subject {
+  position: absolute; right: var(--reach); bottom: var(--rise);
+  padding: 0 17px; width: max-content; overflow: hidden; isolation: isolate;
+  border-radius: 24px;
+}
+.subject::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  transform-origin: var(--dock);
+}
+.subject svg { flex-shrink: 0; }
+.pin[data-pin="1"] .subject {
+  right: auto; bottom: auto; left: var(--reach); top: var(--rise);
+}
+.pin[data-selected] { --line: rgb(255 255 255 / .9); }
+.pin[data-selected] .subject { color: var(--color-brand-ink); }
+.pin[data-selected] .subject::before { background: var(--color-on-dark); }
+.pin[data-selected] .subject:focus-visible { outline-color: var(--color-on-dark); }
+.pin[data-selected] .point::before { inset: -7px; }
+.focus:not([data-revealed]) .subject { pointer-events: none; }
+@media (prefers-reduced-motion:no-preference) {
+  /* Transitions reverse from the current pose if Q is released mid-draw. */
+  .pin { transition: opacity .11s ease .08s, visibility 0s .19s; }
+  .focus[data-revealed] .pin { transition: none; }
+  .focus { transition: visibility 0s .18s; }
+  [data-immersed][data-valley]:not([data-moving]):not(:has([data-visit])) > .focus { transition-delay: 0s; }
+  .point {
+    scale: 0; opacity: 0;
+    transition: scale .09s ease .09s, opacity .08s ease .1s;
+  }
+  .focus[data-revealed] .point {
+    scale: 1; opacity: 1;
+    transition: scale .16s cubic-bezier(.2,.85,.4,1.28) var(--beat), opacity .05s ease var(--beat);
+  }
+  .point::before { transition: inset .2s var(--ease), border-color .2s; }
+  .focus[data-revealed] .point::after {
+    content: ""; position: absolute; inset: -6px; border-radius: 50%;
+    border: 1px solid var(--color-on-dark); opacity: 0;
+    animation: ping .34s ease-out var(--beat);
+  }
+  .leader path {
+    stroke-dasharray: 100; stroke-dashoffset: 100;
+    transition: stroke-dashoffset .125s ease-in .045s;
+  }
+  .focus[data-revealed] .leader path {
+    stroke-dashoffset: 0;
+    transition: stroke-dashoffset .19s cubic-bezier(.38,0,.23,1) calc(var(--beat) + 32ms);
+  }
+  .subject { visibility: hidden; transition: visibility 0s .12s; }
+  .focus[data-revealed] .subject {
+    --box: calc(var(--beat) + 176ms);
+    visibility: inherit; transition: visibility 0s var(--box), color .18s;
+  }
+  /* Only the backing expands. Type stays at its native width. */
+  .subject::before {
+    scale: .08 .48; opacity: 0;
+    transition: scale .095s ease-in, opacity .075s ease-in;
+  }
+  .focus[data-revealed] .subject::before {
+    scale: 1; opacity: 1;
+    transition: scale .225s var(--ease) var(--box), opacity .08s ease var(--box), background-color .18s;
+  }
+  .subject span, .subject svg {
+    opacity: 0; translate: 0 4px;
+    transition: opacity .07s ease-in, translate .09s ease-in;
+  }
+  .focus[data-revealed] .subject span {
+    opacity: 1; translate: none;
+    transition: opacity .105s ease-out calc(var(--box) + 64ms), translate .19s var(--ease) calc(var(--box) + 64ms);
+  }
+  /* The click closes the stagger. The sweep that follows crosses each label once. */
+  .focus[data-revealed] .subject svg {
+    opacity: 1; translate: none;
+    transition: opacity .09s ease-out calc(var(--cue) + 564ms), translate .18s var(--ease) calc(var(--cue) + 564ms);
+  }
+  .focus[data-revealed] .subject::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(110deg, transparent 25%, currentColor 50%, transparent 75%);
+    opacity: 0; animation: sweep .31s var(--ease) calc(var(--cue) + 591ms);
+  }
+  .hold { transition: opacity .17s ease, background-color .18s; }
+  [data-immersed][data-valley]:not([data-moving]):not(:has([data-visit])) > .focus:not([data-scan]) .hold {
+    transition: opacity .3s ease .12s, background-color .18s;
+  }
+}
+@keyframes ping {
+  0% { opacity: .8; scale: .6; }
+  100% { opacity: 0; scale: 2; }
+}
+@keyframes sweep {
+  from { translate: -100% 0; opacity: 0; }
+  35% { opacity: .16; }
+  to { translate: 100% 0; opacity: 0; }
+}
+@media (max-width: 860px), (max-height: 540px) {
+  .focus { font-size: 13px; }
+  .pin { --reach: 36px; --rise: 27px; }
+  .focus button { padding-inline: 12px; gap: 6px; }
+  .focus .subject { padding-inline: 13px; }
+}
+@media (max-width: 600px) {
+  .pin { --rise: 42px; }
+  .pin[data-pin="2"] { --rise: 84px; }
+}
+@media (max-height: 440px) {
+  .pin { --rise: 21px; --reach: 28px; }
+  .pin[data-pin="1"] { --rise: 12px; }
+  .pin[data-pin="2"] { --rise: 34px; }
+}
+@media (max-height: 360px) {
+  .pin[data-pin="1"] { --rise: 9px; }
+}
+@media (max-width: 540px) and (max-height: 540px) {
+  .pin { --rise: 17px; }
+  .pin[data-pin="2"] { --rise: 32px; }
+  .subject svg { display: none; }
+}
+/* In the narrow crop run the line vertically to the closest edge of its label. */
+@media (max-aspect-ratio: 6/5), (max-width: 600px), (max-height: 440px) {
+  .pin .leader { display: none; }
+  .pin[data-pin] { --anchor: 50%; --dock: var(--anchor) 100%; }
+  .pin[data-pin="1"] { --dock: var(--anchor) 0%; }
+  .pin[data-pin="2"] { --anchor: 80%; }
+  .pin::before {
+    content: ""; position: absolute; left: -.5px; bottom: 0;
+    height: var(--rise); width: 1px; background: var(--line);
+    transform-origin: bottom; transform: scaleY(var(--direction));
+  }
+  .pin[data-pin] .subject { left: 0; right: auto; transform: translateX(calc(0px - var(--anchor))); }
+  @media (prefers-reduced-motion:no-preference) {
+    .pin::before { scale: 1 0; transition: scale .125s ease-in .045s; }
+    .focus[data-revealed] .pin::before {
+      scale: 1 1; transition: scale .19s cubic-bezier(.38,0,.23,1) calc(var(--beat) + 32ms);
+    }
+  }
+}
+@media (max-aspect-ratio: 9/10) {
+  .pin[data-pin="0"] { --anchor: 34px; }
+}
+@media (max-aspect-ratio: 9/10) and (max-width: 600px) {
+  .pin[data-pin="0"] { --anchor: 15px; }
+  .pin[data-pin="2"] { --anchor: 50%; }
+}
+@media (min-width: 541px) and (max-width: 640px) and (max-height: 440px) {
+  .pin[data-pin="0"] { --anchor: 65%; }
+}
+@media (min-width: 541px) and (max-height: 360px) {
+  .pin[data-pin="1"] { --anchor: 20%; }
+}

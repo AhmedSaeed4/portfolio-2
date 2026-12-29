@@ -3,6 +3,9 @@ import { createLensSnow } from "./axisLensSnow"
 import type { WinterAudio } from "./axisAudio"
 import { createHouseControls, eyeTravel } from "./axisHouses"
 import { houseShader } from "./axisHouseShader"
+import { valleyScan } from "./axisFocusShader"
+import { createScanGrid } from "./axisFocusGrid"
+import type { createFocus } from "./axisFocus"
 import * as T from "three"
 
 import cottage from "../public/axis/flight/cottage.json"
@@ -25,11 +28,15 @@ function poseCamera(cam:T.PerspectiveCamera, pose:number[], w:number, h:number, 
 }
 
 // The overlook and the film share the same lens crop as the live geometry.
-function createBackdrop(lights:T.Vector2, rooms:ReturnType<typeof createHouseControls>) {
+function createBackdrop(lights:T.Vector2, rooms:ReturnType<typeof createHouseControls>, focus:ReturnType<typeof createFocus>,scanEye:T.Vector2) {
   const material=new T.ShaderMaterial({
     depthWrite:false, depthTest:false,
     uniforms:{
       ...rooms.uniforms,
+      scan:focus.scan, chosen:focus.selected, entryKick:focus.kick, exitPull:focus.recoil,
+      scanEye:{value:scanEye},beyond:{value:null as T.Texture|null},hasBeyond:{value:false},
+      terrain:{value:null as T.Texture|null}, hasTerrain:{value:false},
+      normals:{value:null as T.Texture|null}, hasNormals:{value:false},
       valleyLighting:{value:null as T.Texture|null},
       image:{value:null as T.Texture|null},
       crop:{value:new T.Vector4()},
@@ -57,6 +64,7 @@ function createBackdrop(lights:T.Vector2, rooms:ReturnType<typeof createHouseCon
           +vec3(1.,.54,.16)*(.23*exp(-r/58.)+.066*exp(-r/350.));
       }
       ${houseShader}
+      ${valleyScan}
       void main(){
         // On very tall phones reserve the extra height for sky and ground.
         // Keep the middle of the gate, including the glass and hits, linear.
@@ -66,7 +74,16 @@ function createBackdrop(lights:T.Vector2, rooms:ReturnType<typeof createHouseCon
           float edge=.5-extend;
           if(d>edge) sampleUV.y=.5+sign(tex.y-.5)*(edge+extend*(1.-exp(-(d-edge)/extend)));
         }
-        gl_FragColor=vec4(visitColor(sampleUV),1.);
+        // Keep one sampling path even when the pointer crosses the lens centre.
+        if(valley && scan>0. && hasTerrain && hasBeyond){
+          gl_FragColor=vec4(movingOverlook(sampleUV),1.);
+          return;
+        }
+        vec3 color=visitColor(sampleUV);
+        if(valley && scan>0.) {
+          color=scanValley(rackFocus(color,sampleUV),sampleUV,rangeAt(sampleUV),false);
+        }
+        gl_FragColor=vec4(color,1.);
       }`
   })
   const screen=new T.Mesh(new T.PlaneGeometry(2,2),material)
@@ -75,11 +92,17 @@ function createBackdrop(lights:T.Vector2, rooms:ReturnType<typeof createHouseCon
   return screen
 }
 
-export function createFlight(stage:HTMLElement,lights:T.Vector2,audio:WinterAudio,renderer:T.WebGLRenderer) {
+export function createFlight(stage:HTMLElement,lights:T.Vector2,audio:WinterAudio,renderer:T.WebGLRenderer,
+  focus:ReturnType<typeof createFocus>,scanEye:T.Vector2) {
   const camera=new T.PerspectiveCamera(50,1,.12,1800)
   const scene=new T.Scene()
   const rooms=createHouseControls(stage,paths,audio,renderer)
-  const screen=createBackdrop(lights,rooms)
+  const screen=createBackdrop(lights,rooms,focus,scanEye)
+  const {terrain,hasTerrain,extend}=screen.material.uniforms
+  const scanProjection={scan:focus.scan,terrain,hasTerrain,extend,scanEye:{value:scanEye}}
+  const grid=createScanGrid(scanProjection)
+  grid.group.visible=false
+  scene.add(grid.group)
   const lens=createLensSnow()
   scene.add(screen,lens.mesh)
   let house:House|undefined
@@ -128,23 +151,26 @@ export function createFlight(stage:HTMLElement,lights:T.Vector2,audio:WinterAudi
     const centre=house==="cottage" ? T.MathUtils.lerp(-.17,-.076,entrance)
                                    : T.MathUtils.lerp(.14,.04,entrance)
     const central=centre*(1-endWidth)
-    const focus=central+rooms.update(index,!!journey?.arrived,dt,endWidth,central)
+    const framing=central+rooms.update(index,!!journey?.arrived,dt,endWidth,central)
     const startCentre=startX+(alignX-.5)*(1-fx)*startWidth
-    const x=T.MathUtils.lerp(startCentre,focus,settle)-(alignX-.5)*(1-fx)*w
+    const x=T.MathUtils.lerp(startCentre,framing,settle)-(alignX-.5)*(1-fx)*w
     const y=T.MathUtils.lerp(startY,(alignY-.5)*(1-fy)*h,settle)
     const distance=Math.max(10,pose[0]+(house==="lodge" ? 116 : 141))
+    // Use a parallel camera slide. All surfaces, including the projected
+    // terrain and the glass mount, share the same inverse-depth falloff.
     poseCamera(camera,pose,w,h,x,y)
     const eye=rooms.uniforms.moveEye.value
     // The eye offset follows the actual return frame. The four-frame
     // lighting handoff must never reset the live smoke and snow camera.
     const movement=(house==="lodge"?7.2:10.8)/(pose[7]*2560)
-    camera.translateX(eye.x*eyeTravel.x*movement)
-    camera.translateY(-eye.y*eyeTravel.y*movement)
+    camera.translateX(eye.x*eyeTravel.x*movement+scanEye.x)
+    camera.translateY(-eye.y*eyeTravel.y*movement+scanEye.y)
     camera.updateMatrixWorld()
     const gateHeight=movie ? 9/16 : 2217/3024
     const {uniforms}=screen.material
     uniforms.image.value=movie ?? valley
     uniforms.valley.value=!movie
+    grid.group.visible=!movie && uniforms.scan.value>0
     uniforms.extend.value=T.MathUtils.clamp(h*fy/gateHeight-1,0,.16)
     uniforms.crop.value.set(w,h/gateHeight,x,y/gateHeight)
     rooms.place(uniforms.crop.value,fx,fy,alignX,alignY)
@@ -153,14 +179,33 @@ export function createFlight(stage:HTMLElement,lights:T.Vector2,audio:WinterAudi
   function dispose() {
     clear()
     rooms.dispose()
+    grid.dispose()
     lens.dispose()
     screen.material.uniforms.valleyLighting.value?.dispose()
+    screen.material.uniforms.terrain.value?.dispose()
+    screen.material.uniforms.beyond.value?.dispose()
+    screen.material.uniforms.normals.value?.dispose()
     screen.geometry.dispose()
     screen.material.dispose()
   }
   return {
-    camera,scene,visit,update,dispose,
+    camera,scene,visit,update,dispose,scanProjection,
+    get hasLayers(){return hasTerrain.value && screen.material.uniforms.hasBeyond.value},
+    setBeyond(map:T.Texture){
+      screen.material.uniforms.beyond.value=map
+      screen.material.uniforms.hasBeyond.value=true
+    },
     setValleyLighting(map:T.Texture){screen.material.uniforms.valleyLighting.value=map},
+    setNormals(map:T.Texture){
+      screen.material.uniforms.normals.value=map
+      screen.material.uniforms.hasNormals.value=true
+    },
+    setTerrain(map:T.Texture){
+      map.minFilter=map.magFilter=T.LinearFilter
+      map.generateMipmaps=false
+      screen.material.uniforms.terrain.value=map
+      screen.material.uniforms.hasTerrain.value=true
+    },
     back:()=>rooms.leave(()=>journey?.back()),
     setVisible:(visible:boolean)=>journey?.setVisible(visible),
     get active(){return !!house}

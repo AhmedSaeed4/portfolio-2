@@ -7,6 +7,7 @@ import { homeContent } from "@/data/home";
 import { workPresentations } from "@/data/work";
 import ProjectArtwork from "@/components/ProjectArtwork";
 import { useSceneView } from "./useSceneView";
+import { ValleyFocus } from "./ValleyFocus";
 import { createSpinGesture } from "./axisSpin";
 import { createWinterAudio, winterMuted, type WinterAudio } from "./axisAudio";
 import type { House } from "./axisFlight";
@@ -162,6 +163,7 @@ function AxisCanvas() {
         if (!winter && !e.repeat && !e.altKey && !e.ctrlKey && !e.metaKey && e.key.toLowerCase()==="w") reveal();
       }} />
     <div className={styles.fixtures} data-fixtures="" role="group" aria-label="House lights and front door" />
+    <ValleyFocus />
     {!scene && visit && (
       // eslint-disable-next-line @next/next/no-img-element
       <img className={styles.arrival} src={`/axis/flight/${visit}.webp`} alt={visit === "cottage" ? "Red cottage" : "Timber lodge"}
@@ -207,7 +209,7 @@ function AxisCanvas() {
 }
 
 export default function Showcase() {
-  const stage = useSceneView();
+  const { stage, enterHint } = useSceneView();
   const projects = homeContent.projects.map((slug) => allWork.find((project) => project.slug === slug)).filter((project) => project !== undefined);
   const [selectedProject, setSelectedProject] = useState(0);
   const activeProject = projects[selectedProject];
@@ -226,6 +228,7 @@ export default function Showcase() {
           </button>
         </div>
       </div>
+      <span ref={enterHint} className={styles.enterHint} aria-hidden="true">Click to view the interactive scene</span>
       <div className={styles.introCopy} data-scroll-reveal="text">
         <p className={styles.introStatement}>{homeContent.statement.map((part, index) => part.emphasis ? <strong key={index}>{part.text}</strong> : <span key={index}>{part.text}</span>)}</p>
         <Link href="/about" className={styles.textLink}><span>{homeContent.about}</span></Link>
