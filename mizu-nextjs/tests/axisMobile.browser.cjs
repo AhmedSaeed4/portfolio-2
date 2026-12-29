@@ -21,14 +21,32 @@ async function phone(t,options={}) {
     await canvas.evaluate(el=>el.scrollIntoView({block:"center",behavior:"instant"}))
     await page.getByText("Tap to explore").waitFor()
     if(options.reducedMotion!=="reduce")await page.waitForSelector('[data-axis-live][style*="opacity: 1"]')
+    // Record the actual opacity at each layout change, independent of frame rate.
+    await stage.evaluate(el=>{
+      window.swaps=[]
+      new MutationObserver(()=>{
+        const cover=document.querySelector("[data-scene-fade]")
+        window.swaps.push({
+          expanded:el.hasAttribute("data-active"),
+          opacity:cover?getComputedStyle(cover).opacity:null,
+          moving:el.hasAttribute("data-moving"),
+        })
+      }).observe(el,{attributes:true,attributeFilter:["data-active"]})
+    })
     await canvas.tap({position:{x:62,y:70}})
     await page.waitForSelector("[data-immersed]:not([data-moving])")
+    await page.waitForSelector("[data-scene-fade]",{state:"detached"})
     assert.equal(await page.getByText("Press W for winter").isVisible(),false)
     assert.deepEqual(await canvas.evaluate(c=>[c.clientWidth,c.clientHeight]),[844,390])
   }
   async function exit(){
     await page.locator("[data-exit]").tap()
     await page.waitForSelector("[data-phone]",{state:"detached"})
+    await page.waitForSelector("[data-scene-fade]",{state:"detached"})
+    const opacity=options.reducedMotion==="reduce"?null:"1"
+    assert.deepEqual(await page.evaluate(()=>window.swaps),[
+      {expanded:true,opacity,moving:false},{expanded:false,opacity,moving:false},
+    ])
     assert.equal(await stage.getAttribute("data-turned"),null)
     assert.equal(await stage.getAttribute("data-immersed"),null)
     assert.equal(await stage.evaluate(el=>el.clientWidth===el.parentElement.clientWidth),true)

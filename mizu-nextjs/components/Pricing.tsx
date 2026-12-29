@@ -111,11 +111,13 @@ export default function Pricing() {
   const singleActive = revealed && tab === "single";
   const recurringActive = revealed && tab === "recurring";
 
+  // The taller inactive panel stays mounted for the cross-fade. Clip it at
+  // the padded section edge so it can't extend the page past the footer.
   return (
     <section
       id="pricing"
       ref={revealRef}
-      className="bg-[#f0f0f0] px-6 py-20 text-[#1a1a1a] max-[860px]:px-[18px]"
+      className="overflow-clip bg-[#f0f0f0] px-6 py-20 text-[#1a1a1a] max-[860px]:px-[18px]"
     >
       <div className="mx-auto grid w-full max-w-[1100px] gap-10 min-[901px]:grid-cols-[320px_1fr] min-[901px]:gap-20">
         {/* ===== left column ===== */}

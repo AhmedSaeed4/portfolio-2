@@ -183,6 +183,10 @@
 @media (max-width:600px) { .serviceList { grid-template-columns: 1fr; gap: 28px; } }
 
 .stage { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
+.sceneFade {
+  position: fixed; inset: 0; z-index: 2147483647;
+  background: #000; touch-action: none; user-select: none;
+}
 
 /* Invisible hit regions stay on the projected houses. Only keyboard focus
    needs an outline. Mouse feedback is the existing window light shader. */
@@ -286,6 +290,8 @@
   .stage[data-turned] { box-shadow: 0 0 0 100vmax #101316; }
 }
 .stage[data-phone][data-immersed] :is(canvas,img) { object-position: 86% center; }
+.stage[data-phone] :is(canvas,img) { transition: none; }
+.introduction:has(.stage[data-phone]) :is(.introCopy,.capabilities) { transition: none; }
 .stage[data-phone][data-immersed] img.winterStill { object-position: center; }
 .stage[data-phone] :is(.returnButton,.exit,.sound,.spinHint) { top: var(--scene-top); }
 .stage[data-phone] :is(.returnButton,.spinHint) { left: var(--scene-left); }
@@ -293,7 +299,6 @@
 .stage[data-phone] .sound { right: calc(var(--scene-right) + 54px); }
 /* Keep the minimum 44px lantern target clear of the centre of the lodge door. */
 .stage[data-phone]:has([data-visit="lodge"]) .fixtures button[data-lantern] { translate: 0 -7px; }
-.stage[data-phone][data-moving] :is(canvas,.house,.fixtures button) { pointer-events: none; }
 @media (hover:hover) and (pointer:fine) {
   .stage canvas { cursor: zoom-in; }
   .stage[data-active] canvas { cursor: default; }

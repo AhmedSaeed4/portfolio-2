@@ -256,6 +256,15 @@ export function createWinterAudio(stage:HTMLElement){
     sync()
   })
   observer.observe(stage)
+  // Mobile fullscreen is revealed after a fade. Unlock audio on the tap
+  // while the master is still silent, then let immersionchange raise it.
+  stage.addEventListener("sceneopening",()=>{
+    if(!winter || muted)return
+    try{
+      init()
+      if(context?.state==="suspended")void context.resume().catch(()=>{})
+    }catch{/* Winter remains interactive without Web Audio. */}
+  },{signal})
   stage.addEventListener("immersionchange",sync,{signal})
   document.addEventListener("visibilitychange",sync,{signal})
   stage.addEventListener("pointerup",()=>{

@@ -13,5 +13,12 @@
 .footer a:focus-visible { outline: 2px solid #3149f5; outline-offset: 5px; }
 .link:focus-visible span::after { transform: scaleX(1); transform-origin: left; }
 @media (hover:hover) and (pointer:fine) { .link:hover span::after { transform: scaleX(1); transform-origin: left; } }
-@media (max-width:860px) { .main { padding: 32px 0; }.brand { font-size: 28px; }.links { margin-top: 20px; gap: 4px 28px; }.bottom { padding: 12px 0 20px; }.legal,.social { gap: 4px 20px; } }
+@media (max-width:860px) {
+  .main { padding: 32px 0; }
+  .brand { font-size: 28px; }
+  .links { margin-top: 20px; gap: 4px 28px; }
+  /* Clear the fixed 56px chat button, its 1rem bottom inset and a 3px gap. */
+  .bottom { padding: 12px 0 calc(56px + 1rem + 3px); }
+  .legal,.social { gap: 4px 20px; }
+}
 @media (prefers-reduced-motion:reduce) { .link span::after { transition: none; } }
